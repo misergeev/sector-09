@@ -2,66 +2,128 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Сектор 09</title>
   <style>
     :root {
       color-scheme: dark;
       font-family: system-ui, sans-serif;
       color: #e6edf2;
-      background: #101519;
-      --muted: #9daeb8;
+      background: #0c1118;
+      --muted: #a6b8c5;
       --mint: #a7f0d7;
-      --line: #33434b;
+      --line: #344a59;
     }
 
     * { box-sizing: border-box; }
 
     body {
-      display: grid;
-      place-items: center;
-      min-height: 100vh;
-      min-height: 100svh;
       margin: 0;
-      padding: 18px;
-      background: radial-gradient(ellipse at 50% 12%, #202c33, transparent 64%), #101519;
+      overflow: hidden;
     }
 
-    main { width: min(100%, max(520px, calc((100svh - 145px) * 16 / 9))); }
-
-    header {
-      display: flex;
-      align-items: flex-end;
-      justify-content: space-between;
-      gap: 16px;
-      margin-bottom: 12px;
-    }
-
+    main { width: 100%; height: 100vh; height: 100dvh; }
     h1, h2, p { margin: 0; }
     h1, h2 { font-weight: 850; letter-spacing: -.055em; line-height: .96; }
-    h1 { font-size: clamp(29px, 5vw, 52px); }
-    h1 span { color: var(--mint); }
-    .wave-type { margin-top: 5px; color: var(--muted); font-size: 13px; }
-
-    .stats { display: flex; gap: clamp(15px, 4vw, 40px); margin: 0; }
-    .stats div { min-width: 3.2em; }
-    .stats dt { color: var(--muted); font-size: 11px; }
-    .stats dd {
-      margin: 2px 0 0;
-      font: 700 clamp(18px, 3vw, 25px)/1 ui-monospace, monospace;
+    h1 { font-size: clamp(54px, 9vw, 124px); }
+    h1 { text-shadow: 0 4px 30px #00000088; }
+    h1 span { color: var(--mint); text-shadow: 0 0 28px #a7f0d799, 0 0 70px #a7f0d744; }
+    .wave-type { color: var(--muted); font-size: 13px; }
+    .hud {
+      position: absolute;
+      top: max(12px, env(safe-area-inset-top));
+      right: max(12px, env(safe-area-inset-right));
+      max-width: calc(100% - 24px);
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: linear-gradient(160deg, #15283bee, #0c1722f2);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 8px 28px #00000066, inset 0 1px 0 #ffffff14;
     }
+    .hud summary {
+      min-height: 44px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .hud summary::after { content: ''; width: 6px; height: 6px; border: solid var(--mint); border-width: 0 1px 1px 0; transform: rotate(45deg); }
+    .hud[open] summary::after { transform: rotate(225deg); }
+    .hud:not([open]) .hud-panel { display: none; }
+    .hud-summary-value { color: var(--mint); font-weight: 750; }
+    .hud-panel {
+      width: min(245px, 68vw);
+      max-height: calc(100dvh - 74px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      touch-action: pan-y;
+      padding: 11px 12px 12px;
+      border-top: 1px solid var(--line);
+      display: grid;
+      gap: 8px;
+    }
+    #weapon-name { color: #e6edf2; font-weight: 750; }
+    .stats { display: grid; gap: 5px; margin: 0; }
+    .stats div:not([hidden]) {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .stats dt { color: var(--muted); font-size: 12px; }
+    .stats dd { margin: 0; font: 700 14px/1.3 ui-monospace, monospace; }
     #score { color: var(--mint); }
 
     .arena {
       position: relative;
+      width: 100%;
+      height: 100%;
       overflow: hidden;
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      background: #161f25;
-      box-shadow: 0 20px 70px #080d12a0;
+      isolation: isolate;
+      background: #060910 url('assets/deep-space.jpg') center / cover no-repeat;
     }
 
-    canvas { display: block; width: 100%; height: auto; cursor: crosshair; touch-action: none; }
+    #station-deck {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    #arena {
+      display: block;
+      position: absolute;
+      inset: 0;
+      margin: auto;
+      width: 100%;
+      height: auto;
+      cursor: crosshair;
+    }
+    @media (orientation: portrait) {
+      #arena {
+        inset: auto;
+        top: 50%;
+        left: 50%;
+        margin: 0;
+        width: min(100dvh, calc(100vw * 16 / 9));
+        transform: translate(-50%, -50%) rotate(90deg);
+      }
+    }
+    .arena.in-flight { touch-action: none; }
+    #arena:focus { outline: none; }
+    #arena.mouse-aim { cursor: none; }
+    .pause-toggle {
+      position: absolute;
+      top: max(12px, env(safe-area-inset-top));
+      left: max(12px, env(safe-area-inset-left));
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      font-size: 21px;
+    }
     .touch-stick {
       position: absolute;
       width: 72px;
@@ -84,18 +146,72 @@
       border-radius: 50%;
       background: #a7f0d755;
     }
+    .touch-actions {
+      display: flex;
+      gap: 8px;
+      position: absolute;
+      bottom: max(16px, env(safe-area-inset-bottom));
+      right: max(16px, env(safe-area-inset-right));
+    }
+    .touch-actions[hidden] { display: none; }
+    .touch-actions button { min-height: 36px; padding: 5px 10px; touch-action: manipulation; }
+    #dash[data-ready="false"] { background: #33434b; color: #e6edf2; }
 
     .overlay {
       position: absolute;
       inset: 0;
       display: grid;
-      place-items: center;
+      align-items: safe center;
+      justify-items: center;
       overflow: auto;
-      padding: 12px;
-      background: #101920b8;
+      overscroll-behavior: contain;
+      padding: 20px;
+      background: radial-gradient(ellipse at center, #101c26f0, #0d161c94 68%);
       text-align: center;
     }
     .overlay[hidden] { display: none; }
+    .welcome {
+      isolation: isolate;
+      background: #080e18;
+    }
+    .welcome-sky {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      overflow: hidden;
+      pointer-events: none;
+    }
+    .welcome-sky::before, .welcome-sky::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+    }
+    .welcome-sky::before {
+      inset: -8%;
+      background: url('assets/deep-space.jpg') center / cover no-repeat;
+    }
+    .welcome-sky::after {
+      background: linear-gradient(90deg, #0b1625f5, #0b1625da 37%, #09121c45 77%);
+    }
+    .welcome-layout {
+      width: min(1060px, 100%);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, .85fr);
+      align-items: center;
+      gap: 28px;
+      text-align: left;
+    }
+    .welcome-menu { display: grid; gap: 18px; justify-items: start; }
+    .welcome-menu h1 span { display: block; }
+    #start { min-width: min(220px, 100%); min-height: 48px; }
+    .ship-showcase {
+      min-width: 0;
+      margin: 0;
+      text-align: center;
+      background: radial-gradient(ellipse, #1f536360, #0c24342c 40%, transparent 70%);
+    }
+    .ship-showcase canvas { display: block; width: 100%; height: auto; margin: auto; }
+    .ship-showcase figcaption { color: var(--mint); font-size: 14px; font-weight: 700; }
     .panel { display: grid; justify-items: center; gap: clamp(8px, 2vw, 20px); }
     h2 { font-size: clamp(24px, 6vw, 64px); }
     #message { color: #c4d2da; font-size: clamp(12px, 2vw, 16px); }
@@ -104,12 +220,16 @@
       border: 0;
       border-radius: 6px;
       padding: 10px clamp(15px, 3vw, 27px);
-      background: var(--mint);
+      background: linear-gradient(180deg, #c3f7e5, var(--mint));
       color: #12251e;
       font: inherit;
       font-weight: 750;
       cursor: pointer;
+      box-shadow: 0 2px 12px #a7f0d733, inset 0 1px 0 #ffffff66;
+      transition: transform .12s ease, box-shadow .12s ease, background .12s ease;
     }
+    button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 20px #a7f0d755, inset 0 1px 0 #ffffff80; }
+    button:active:not(:disabled) { transform: translateY(0); }
     button:hover { background: #cef9eb; }
     button:focus-visible { outline: 2px solid white; outline-offset: 4px; }
     dialog {
@@ -118,13 +238,28 @@
       padding: clamp(18px, 5vw, 36px);
       border: 1px solid var(--line);
       border-radius: 12px;
-      background: #202c33;
+      background: linear-gradient(165deg, #24353eef, #19252cf5);
+      box-shadow: 0 24px 70px #000000a0, inset 0 1px 0 #ffffff12;
       color: inherit;
       text-align: center;
     }
     dialog::backdrop { background: #101920b8; }
     dialog h2 { font-size: clamp(24px, 6vw, 42px); }
+    .run-options, #hangar-items { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; }
+    .run-options { justify-content: start; }
+    #daily-reset { flex-basis: 100%; font-size: 13px; color: var(--muted); }
+    .run-options select { color: #e6edf2; background: #23323a; border: 1px solid #6f8995; padding: 8px; }
+    .settings-list { display: grid; gap: 12px; text-align: left; }
+    .settings-list label { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .build-panel { text-align: left; width: min(100%, 36rem); max-height: 48vh; overflow: auto; }
+    .build-panel summary { cursor: pointer; }
+    .build-stats { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 16px; }
+    .build-stats dd { margin: 0; text-align: right; }
+    .build-stats dt { color: #d3e1e9; }
+    button:disabled { opacity: 0.6; cursor: default; }
     .dialog-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+    .dialog-actions[hidden] { display: none; }
+    .menu-actions { justify-content: start; }
     .secondary { background: #33434b; color: #e6edf2; }
     .secondary:hover { background: #435761; }
     .choices {
@@ -146,7 +281,8 @@
       overflow-wrap: anywhere;
       font-size: clamp(10px, 2vw, 15px);
     }
-    .choices button:hover { background: #35534b; }
+    .choices button:hover { background: #35534b; box-shadow: 0 8px 24px #a7f0d733; }
+    .choices button { box-shadow: inset 0 1px 0 #ffffff10; }
     .choices span { color: #b7d1c8; font-weight: 400; }
     .choices .upgrade-preview { color: var(--mint); }
     .choices .upgrade-cost { color: #ffad98; }
@@ -157,26 +293,53 @@
     .upgrade-panel { align-items: safe center; }
     .upgrade-panel .panel { width: min(100%, 630px); }
     .upgrade-panel h2 { font-size: clamp(18px, 4vw, 44px); }
+    @media (prefers-reduced-motion: no-preference) {
+      .effects-enabled .welcome-sky::before { animation: welcome-drift 31s ease-in-out -10s infinite alternate; }
+      .effects-enabled .ship-flight {
+        transform: translate3d(var(--ship-x, 0px), var(--ship-y, 0px), 0) rotate(var(--ship-bank, 0deg));
+        transition: transform 620ms cubic-bezier(.22, .7, .3, 1);
+      }
+      .effects-enabled #menu-ship { animation: welcome-flight 7s ease-in-out infinite; }
+      .effects-enabled .upgrade-panel .panel { animation: upgrades-in .18s ease-out; }
+      @keyframes welcome-drift {
+        from { transform: translate3d(4%, -3%, 0); }
+        to { transform: translate3d(-4%, 3%, 0); }
+      }
+      @keyframes welcome-flight {
+        0%, 100% { transform: translate3d(-7px, 6px, 0) rotate(-2deg); }
+        32% { transform: translate3d(3px, -10px, 0) rotate(2deg); }
+        65% { transform: translate3d(9px, 1px, 0) rotate(0deg); }
+      }
+      @keyframes upgrades-in {
+        from { opacity: 0; transform: translateY(8px); }
+      }
+    }
     @media (max-width: 480px) {
-      header { flex-wrap: wrap; gap: 8px; }
-      .stats { gap: 12px; }
-      .overlay { padding: 6px; }
+      .overlay { padding: 14px; }
+      .welcome-layout { grid-template-columns: 1fr; gap: 16px; }
+      .welcome-menu { gap: 13px; }
+      .welcome-menu h1 span { display: inline; }
+      .ship-showcase canvas { max-width: 240px; }
       .choices { grid-template-columns: 1fr; }
       .choices button { padding: 8px; font-size: 13px; }
     }
 
-    footer {
+    .controls { max-width: 360px; color: var(--muted); font-size: 13px; }
+    .controls summary { cursor: pointer; color: #e6edf2; padding: 5px 0; }
+    .controls-list {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px 20px;
+      gap: 6px 12px;
       padding-top: 12px;
       color: var(--muted);
       font-size: 12px;
     }
     .touch-control { display: none; }
     @media (pointer: coarse) {
-      footer > :not(.touch-control) { display: none; }
+      .controls-list > :not(.touch-control) { display: none; }
       .touch-control { display: inline; }
+      .touch-actions button { min-height: 44px; }
+      .menu-actions button { min-height: 44px; }
     }
     kbd {
       display: inline-block;
@@ -191,30 +354,88 @@
 </head>
 <body>
   <main>
-    <header>
-      <div>
-        <h1>СЕКТОР <span>09</span></h1>
-        <p class="wave-type"><span id="wave-type">Первая волна</span> · <span id="arena-layout">Центральный проход</span></p>
-      </div>
-      <dl class="stats">
-        <div><dt>Уровень</dt><dd id="level">01</dd></div>
-        <div><dt>Цели</dt><dd id="remaining">18</dd></div>
-        <div><dt>Щит</dt><dd id="shield">00</dd></div>
-        <div><dt>Счёт</dt><dd id="score">00</dd></div>
-        <div><dt>Рекорд</dt><dd id="best">00</dd></div>
-      </dl>
-    </header>
-
     <div class="arena">
-      <canvas id="arena" width="1440" height="810" aria-label="Арена. Управление указано под игровым полем."></canvas>
+      <canvas id="station-deck" hidden aria-hidden="true"></canvas>
+      <canvas id="arena" width="1440" height="810" tabindex="-1" aria-label="Космическая арена"></canvas>
       <span class="touch-stick" id="move-stick" aria-hidden="true" hidden></span>
       <span class="touch-stick" id="aim-stick" aria-hidden="true" hidden></span>
-      <div class="overlay" id="overlay">
+      <div class="touch-actions" id="touch-actions" hidden>
+        <button id="dash" type="button" aria-label="Рывок">Рывок</button>
+        <button id="touch-emp" type="button" aria-label="ЭМИ" hidden>ЭМИ</button>
+      </div>
+      <button id="pause-open" class="secondary pause-toggle" type="button" aria-label="Пауза" hidden>Ⅱ</button>
+      <details class="hud" id="hud" hidden>
+        <summary title="В начале волны восстанавливается минимум один заряд щита"><span>Показатели</span><span class="hud-summary-value">Щит <span id="shield">00</span></span></summary>
+        <div class="hud-panel">
+          <p class="wave-type"><span id="wave-type">Первая волна</span> · <span id="arena-layout">Центральный проход</span></p>
+          <p class="wave-type" id="weapon-name">Импульсная пушка</p>
+          <p class="wave-type" id="weapon-status" hidden></p>
+          <dl class="stats">
+            <div><dt>Уровень</dt><dd id="level">01</dd></div>
+            <div><dt id="objective-label">Цели</dt><dd id="remaining">18</dd></div>
+            <div><dt>Рывок</dt><dd id="dash-status">Готов</dd></div>
+            <div id="emp-meter" hidden><dt>ЭМИ</dt><dd id="emp-status">Готов</dd></div>
+            <div><dt>Счёт</dt><dd id="score">00</dd></div>
+            <div><dt>Рекорд</dt><dd id="best">00</dd></div>
+            <div><dt>Комбо</dt><dd id="combo">—</dd></div>
+            <div id="run-timer" hidden><dt>Время</dt><dd id="timer-value">5:00</dd></div>
+          </dl>
+        </div>
+      </details>
+      <div class="overlay welcome" id="welcome">
+        <div class="welcome-sky" aria-hidden="true"></div>
+        <div class="welcome-layout">
+          <section class="welcome-menu" aria-labelledby="welcome-title">
+            <h1 id="welcome-title">СЕКТОР <span>09</span></h1>
+            <div class="run-options">
+              <label for="game-mode">Режим</label>
+              <select id="game-mode"><option value="endless">Бесконечный</option><option value="daily">Ежедневный</option><option value="timed">На время · 5 мин</option></select>
+              <p id="daily-reset" hidden></p>
+            </div>
+            <button id="start" type="button">Начать игру</button>
+            <div class="dialog-actions menu-actions">
+              <button id="hangar-open" class="secondary" type="button">Ангар</button>
+              <button id="settings-open" class="secondary" type="button">Настройки</button>
+              <button id="fullscreen-toggle" class="secondary" type="button" hidden>Во весь экран</button>
+            </div>
+            <details class="controls">
+              <summary>Управление и правила</summary>
+              <div class="controls-list">
+                <span><kbd>WASD</kbd> / <kbd>↑←↓→</kbd> движение</span>
+                <span><kbd>Мышь</kbd> прицел</span>
+                <span><kbd>ЛКМ</kbd> / <kbd>K</kbd> огонь</span>
+                <span><kbd>J</kbd> / <kbd>L</kbd> поворот прицела</span>
+                <span><kbd>Q</kbd> ЭМИ после 5-й волны</span>
+                <span><kbd>Shift</kbd> / <kbd>Пробел</kbd> рывок</span>
+                <span><kbd>Esc</kbd> пауза</span>
+                <span><kbd>R</kbd> заново</span>
+                <span>В начале каждой волны пустой щит получает один заряд.</span>
+                <span>Каждые 5 сбитых дронов в комбо ускоряют перезарядку рывка на 0,6 с.</span>
+                <span class="touch-control">Слева потяни для движения</span>
+                <span class="touch-control">Справа потяни для прицеливания и огня</span>
+              </div>
+            </details>
+          </section>
+          <figure class="ship-showcase">
+            <div class="ship-flight" id="menu-flight">
+              <canvas id="menu-ship" width="480" height="340" aria-hidden="true"></canvas>
+            </div>
+            <figcaption id="menu-weapon"></figcaption>
+          </figure>
+        </div>
+      </div>
+      <div class="overlay" id="overlay" hidden>
         <div class="panel">
-          <h2 id="title">Отбей атаку</h2>
-          <p id="message" aria-live="polite">Сбивай дронов и не давай им приблизиться.</p>
-          <button id="start" type="button">Начать игру</button>
+          <h2 id="title"></h2>
+          <p id="message" aria-live="polite"></p>
+          <div class="dialog-actions" id="result-actions" hidden>
+            <button type="button" id="copy-result" hidden>Скопировать результат</button>
+            <button id="play-again" type="button">Играть снова</button>
+            <button id="return-menu" class="secondary" type="button">Главное меню</button>
+          </div>
+          <details id="reward-build" class="build-panel" hidden><summary>Текущая сборка</summary><div id="reward-stats"></div></details>
           <div class="choices" id="choices" hidden></div>
+          <button type="button" id="reroll-rewards" hidden>Обновить карточки</button>
         </div>
       </div>
     </div>
@@ -223,37 +444,104 @@
       <div class="panel">
         <h2 id="interrupt-title">Пауза</h2>
         <p id="restart-warning" hidden>Текущий забег будет сброшен.</p>
+        <details id="pause-build" class="build-panel" hidden><summary>Текущая сборка</summary><div id="pause-stats"></div></details>
         <div class="dialog-actions">
           <button id="resume" type="button" autofocus>Продолжить</button>
+          <button id="settings-pause" class="secondary" type="button">Настройки</button>
+          <button id="leave-run" class="secondary" type="button">Завершить забег</button>
           <button id="restart" class="secondary" type="button" hidden>Начать заново</button>
+          <button id="confirm-leave" class="secondary" type="button" hidden>Завершить</button>
         </div>
       </div>
     </dialog>
 
-    <footer aria-label="Управление">
-      <span><kbd>WASD</kbd> / <kbd>↑←↓→</kbd> движение</span>
-      <span><kbd>Мышь</kbd> прицел</span>
-      <span><kbd>ЛКМ</kbd> огонь, можно удерживать</span>
-      <span><kbd>Esc</kbd> пауза</span>
-      <span><kbd>R</kbd> заново</span>
-      <span class="touch-control">Слева потяни для движения</span>
-      <span class="touch-control">Справа потяни для прицеливания, удерживай для огня</span>
-    </footer>
+    <dialog id="settings" aria-labelledby="settings-title">
+      <div class="panel">
+        <h2 id="settings-title">Настройки</h2>
+        <div class="settings-list">
+          <label>Звук <input id="sound-enabled" type="checkbox"></label>
+          <label>Эффекты <input id="effects" type="checkbox"></label>
+          <label>Числа урона <input id="damage-numbers" type="checkbox"></label>
+          <label>Громкость <input id="volume" type="range" min="0" max="1" step="0.05"></label>
+          <label>Скорость поворота J / L <input id="aim-sensitivity" type="range" min="0.5" max="2" step="0.1"></label>
+        </div>
+        <button id="close-settings" type="button">Готово</button>
+      </div>
+    </dialog>
+    <dialog id="hangar" aria-labelledby="hangar-title">
+      <div class="panel">
+        <h2 id="hangar-title">Ангар</h2>
+        <p id="hangar-credits"></p>
+        <div id="hangar-items"></div>
+        <p>Корабль начинает со штатным орудием. Выбранное орудие ангара получает приоритет в наградах за боссов.</p>
+        <p>Постоянные бонусы ангара действуют в бесконечном режиме и в игре на время.</p>
+        <h3>Достижения</h3>
+        <p id="achievements"></p>
+        <button id="close-hangar" type="button">Закрыть</button>
+      </div>
+    </dialog>
   </main>
 
+  <script src="src/weapons.js"></script>
+  <script src="src/enemies.js"></script>
+  <script src="src/upgrades.js"></script>
+  <script src="src/combat.js"></script>
+  <script src="src/maps.js"></script>
+  <script src="src/objectives.js"></script>
+  <script src="src/art.js"></script>
+  <script src="src/effects.js"></script>
+  <script src="src/ship-weapons.js"></script>
+  <script src="src/sector-architecture.js"></script>
+  <script src="src/arena-art.js"></script>
+  <script src="src/render.js"></script>
+  <script src="src/progression.js"></script>
+  <script src="src/ui.js"></script>
+  <script src="src/audio.js"></script>
   <script>
     'use strict';
 
     const canvas = document.querySelector('#arena');
     const ctx = canvas.getContext('2d');
+    const stationDeck = document.querySelector('#station-deck');
+    const stationPaint = stationDeck.getContext('2d');
+    const arena = document.querySelector('.arena');
+    const welcome = document.querySelector('#welcome');
+    const hud = document.querySelector('#hud');
+    const pauseButton = document.querySelector('#pause-open');
     const overlay = document.querySelector('#overlay');
     const startButton = document.querySelector('#start');
+    const playAgainButton = document.querySelector('#play-again');
+    const copyResultButton = document.querySelector('#copy-result');
+    const rerollButton = document.querySelector('#reroll-rewards');
+    const resultActions = document.querySelector('#result-actions');
+    const fullscreenButton = document.querySelector('#fullscreen-toggle');
+    const menuShip = document.querySelector('#menu-ship');
+    const menuFlight = document.querySelector('#menu-flight');
+    const menuWeapon = document.querySelector('#menu-weapon');
+    const modeSelect = document.querySelector('#game-mode');
+    const dailyReset = document.querySelector('#daily-reset');
+    const weaponStatus = document.querySelector('#weapon-status');
+    const runTimer = document.querySelector('#run-timer');
+    const timerValue = document.querySelector('#timer-value');
+    const comboDisplay = document.querySelector('#combo');
+    const empButton = document.querySelector('#touch-emp');
+    const empMeter = document.querySelector('#emp-meter');
+    const empStatus = document.querySelector('#emp-status');
+    const rewardBuild = document.querySelector('#reward-build');
+    const pauseBuild = document.querySelector('#pause-build');
+    const settingsDialog = document.querySelector('#settings');
+    const hangarDialog = document.querySelector('#hangar');
     const scoreDisplay = document.querySelector('#score');
     const bestDisplay = document.querySelector('#best');
     const levelDisplay = document.querySelector('#level');
     const waveTypeDisplay = document.querySelector('#wave-type');
     const arenaLayoutDisplay = document.querySelector('#arena-layout');
+    const weaponName = document.querySelector('#weapon-name');
     const remainingDisplay = document.querySelector('#remaining');
+    const objectiveLabel = document.querySelector('#objective-label');
+    const dashStatus = document.querySelector('#dash-status');
+    const touchActions = document.querySelector('#touch-actions');
+    const dashButton = document.querySelector('#dash');
     const shieldDisplay = document.querySelector('#shield');
     const title = document.querySelector('#title');
     const message = document.querySelector('#message');
@@ -264,13 +552,14 @@
     const resumeButton = document.querySelector('#resume');
     const restartButton = document.querySelector('#restart');
     const { width, height } = canvas;
+    const arenaBounds = { left: 0, right: width };
     const mint = '#a7f0d7';
     const coral = '#ff9274';
     const keys = new Set();
     const movementKeys = new Set([
       'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'
     ]);
-    const pointer = { x: width / 2, y: height / 2 - 100, held: false };
+    const pointer = { x: width / 2, y: height / 2 - 100, clientX: null, clientY: null, inside: false, held: false };
     const moveStick = { indicator: document.querySelector('#move-stick'), contact: null, x: 0, y: 0 };
     const aimStick = { indicator: document.querySelector('#aim-stick'), contact: null, x: 0, y: 0 };
     const touchSticks = [moveStick, aimStick];
@@ -279,53 +568,42 @@
     let touchAimAngle = null;
     const player = { x: width / 2, y: height / 2, radius: 15, angle: -Math.PI / 2 };
     const bullets = [];
+    const projectileHits = [];
     const enemyShots = [];
     const enemies = [];
     const particles = [];
     const shockwaves = [];
+    const mines = [];
+    const beams = [];
+    const arcs = [];
+    const portals = [];
+    const trails = [];
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const touchControls = window.matchMedia?.('(any-pointer: coarse)');
+    const portraitView = window.matchMedia?.('(orientation: portrait)');
+    let touchSeen = false;
+    const dashDuration = 0.16;
+    const dashSpeed = 1120;
+    const capturePoint = { x: width / 2, y: height / 2, radius: 85 };
+    const mineRadius = 64;
+    const mineFuse = 2;
+    const laserWidth = 28;
+    const laserWindup = 1.15;
+    const laserColor = '#f699ff';
     const shockwaveDuration = 0.26;
     const wallThickness = 24;
-    const arenaLayouts = [
-      {
-        label: 'Центральный проход',
-        spawnY: height / 2,
-        cover: [
-          { x: 594, y: 145, width: wallThickness, height: 225 },
-          { x: 822, y: 275, width: wallThickness, height: 95 },
-          { x: 594, y: 495, width: wallThickness, height: 95 },
-          { x: 822, y: 495, width: wallThickness, height: 170 }
-        ]
-      },
-      {
-        label: 'Открытый центр',
-        spawnY: height / 2,
-        cover: [
-          { x: 155, y: 145, width: 225, height: wallThickness },
-          { x: 1060, y: 145, width: 225, height: wallThickness },
-          { x: 155, y: 655, width: 225, height: wallThickness },
-          { x: 1060, y: 655, width: 225, height: wallThickness },
-          { x: 178, y: 280, width: wallThickness, height: 250 },
-          { x: 1238, y: 280, width: wallThickness, height: 250 }
-        ]
-      },
-      {
-        label: 'Периметр с проходами',
-        spawnY: height - 58,
-        cover: [
-          { x: 190, y: 128, width: 400, height: wallThickness },
-          { x: 850, y: 128, width: 400, height: wallThickness },
-          { x: 190, y: 658, width: 400, height: wallThickness },
-          { x: 850, y: 658, width: 400, height: wallThickness },
-          { x: 144, y: 235, width: wallThickness, height: 115 },
-          { x: 1272, y: 235, width: wallThickness, height: 115 },
-          { x: 144, y: 460, width: wallThickness, height: 115 },
-          { x: 1272, y: 460, width: wallThickness, height: 115 },
-          { x: 430, y: 310, width: 250, height: wallThickness },
-          { x: 760, y: 480, width: 250, height: wallThickness }
-        ]
-      }
-    ];
-    let cover = arenaLayouts[0].cover;
+    const arenaLayouts = makeArenaLayouts(height, wallThickness);
+    let activeSector = arenaLayouts[0];
+    let sectorState = { hazards: [] };
+    let mission;
+    let sectorCondition;
+    let rerolls;
+    let rewardRoll;
+    let resultText;
+    let startedShip;
+    let runStartCredits;
+    const sectorHistory = [];
+    let cover = activeSector.cover;
     const attackColor = '#ff77ba';
     const shooterWindup = 0.8;
     const bossColor = '#c9afff';
@@ -334,29 +612,47 @@
     const bossVulnerability = 0.8;
     const bossVolley = [-0.26, 0, 0.26];
     let playing = false;
-    let restartPending = false;
+    let interruptAction = 'pause';
     let returnToPause = false;
     let score = 0;
     let best = 0;
     let level = 1;
+    let wavesCleared = 0;
     const firstWaveSize = 18;
+    const lateWaveStart = 16;
     let unspawned = firstWaveSize;
     let bossPending = false;
     let spawned = 0;
     let shield = 0;
+    const maxShield = 12;
     let invulnerable = 0;
+    let dashTime = 0;
+    let dashCooldown = 0;
+    let dashDirection;
+    let trailTimer = 0;
+    let objectiveTime = 0;
+    let objectiveDuration = 0;
+    let waveTime = 0;
+    let hitStop = 0;
+    let damageFlash = 0;
+    const settings = loadSettings();
+    const hangar = loadHangar();
+    let gameMode = 'endless';
+    let runClock = 0;
+    let combo = 0;
+    let comboTime = 0;
+    let empCooldown = 0;
+    let keyboardAngle = null;
+    let runEnded = false;
     let build;
     let nextSpawn = 0;
     let shotCooldown = 0;
     let previousFrame = performance.now();
 
-    const droneTypes = {
-      standard: { radius: 14, speed: 144, health: 1, color: coral },
-      scout: { radius: 10, speed: 225, health: 1, color: '#f6d36b' },
-      armored: { radius: 21, speed: 109, health: 3, color: '#b3a5ff' },
-      flanker: { radius: 14, speed: 175, health: 1, color: '#68d9f5' },
-      shooter: { radius: 16, speed: 135, health: 1, color: attackColor }
-    };
+    const droneTypes = makeEnemyRegistry();
+    let runSeed = null;
+    let spawnRandom = Math.random;
+    let behaviorRandom = Math.random;
 
     const openingWave = {
       label: 'Первая волна',
@@ -365,24 +661,26 @@
     const wavePatterns = [
       {
         label: 'Смешанная волна',
-        roster: ['standard', 'scout', 'armored', 'flanker', 'shooter']
+        roster: ['standard', 'scout', 'armored', 'summoner', 'barrier', 'laser']
       },
       {
-        label: 'Разведчики',
-        roster: ['scout', 'scout', 'scout', 'standard'],
+        label: 'Минное поле',
+        objective: 'survive',
+        roster: ['scout', 'miner', 'scout', 'standard'],
         laneOffsets: [-0.12, 0, 0.12, 0],
         intervals: [0.35, 0.35, 0.6, 2.7]
       },
       {
         label: 'Фланговая атака',
-        roster: ['flanker', 'flanker'],
+        objective: 'capture',
+        roster: ['flanker', 'laser'],
         laneOffsets: [0, 0],
         oppositeSides: true,
         intervals: [0.24, 1.76]
       },
       {
         label: 'Стрелки',
-        roster: ['armored', 'shooter', 'shooter', 'standard', 'shooter'],
+        roster: ['barrier', 'shooter', 'teleporter', 'kamikaze', 'miner'],
         laneOffsets: [0, -0.07, 0.07, 0.14, 0],
         intervals: [0.65, 0.55, 0.55, 0.65, 2.6]
       },
@@ -393,90 +691,11 @@
     ];
     const oppositeEdges = [1, 0, 3, 2];
     let wave = openingWave;
+    let waveRoster = openingWave.roster;
+    let spawnMixRandom = Math.random;
     let formationEdge = 0;
     let formationLane = 0;
     let formationSide = 1;
-
-    function defineUpgrade(name, description, stat, apply, limit = Infinity) {
-      return { name, description, stat, apply, limit };
-    }
-
-    function defineTradeoff(name, benefit, cost, apply, limit, comparison) {
-      return { ...defineUpgrade(name, null, benefit, apply, limit), cost, comparison };
-    }
-
-    const heavyCharges = defineTradeoff('Тяжёлые заряды', 'damage', 'cooldown', (b) => {
-      b.damage++;
-      b.cooldown *= 1.45;
-    }, 3, 'singleHitDps');
-
-    const upgrades = [
-      heavyCharges,
-      defineTradeoff('Широкий веер', 'fanShots', 'cooldown', (b) => {
-        b.spread += 2;
-        b.cooldown *= 1.6;
-      }, 1, 'fanDps'),
-      defineTradeoff('Штурмовой привод', 'speed', 'radius', (b) => {
-        b.speed *= 1.25;
-        b.radius += 3;
-      }, 2),
-      defineUpgrade('Скорострельность', 'На 15% меньше времени между выстрелами', 'cooldown', (b) => { b.cooldown *= 0.85; }, 5),
-      defineUpgrade('Реактивные заряды', 'Снаряды летят на 20% быстрее', 'bulletSpeed', (b) => { b.bulletSpeed *= 1.2; }, 4),
-      defineUpgrade('Крупный калибр', 'Радиус попадания снаряда +2', 'bulletRadius', (b) => { b.bulletRadius += 2; }, 5),
-      defineUpgrade('Форсаж', 'Скорость движения +12%', 'speed', (b) => { b.speed *= 1.12; }, 5),
-      defineUpgrade('Бронебойные', 'Снаряд пробивает ещё одного врага. После каждого попадания его урон растёт на 1', 'pierce', (b) => { b.pierce++; }, 3),
-      defineUpgrade('Веер', 'Добавляет два снаряда к каждому залпу', 'volley', (b) => { b.spread++; }, 2),
-      defineUpgrade('Тыловая пушка', 'При каждом выстреле выпускает снаряд назад', 'volley', (b) => { b.rear = true; }, 1),
-      defineUpgrade('Бортовые пушки', 'При каждом выстреле выпускают снаряды вбок', 'volley', (b) => { b.side = true; }, 1),
-      defineUpgrade('Глушитель', 'Дроны движутся на 9% медленнее', 'slow', (b) => { b.slow *= 0.91; }, 4),
-      defineUpgrade('Малый силуэт', 'Радиус столкновения корабля −2', 'radius', (b) => { b.radius -= 2; }, 3),
-      defineUpgrade('Резервный щит', 'Добавляет два заряда щита сразу', 'shield', (b) => { b.shield += 2; }),
-      defineUpgrade('Разведка', 'В следующей волне будет на 25% меньше дронов', 'nextWaveSize', (b) => { b.nextWaveSize = 0.75; }),
-      defineUpgrade('Ускоритель', 'В следующей волне корабль движется на 30% быстрее', 'nextWaveSpeed', (b) => { b.nextWaveSpeed = 1.3; }),
-      defineUpgrade('Генератор щита', 'Один дополнительный заряд в начале каждой волны', 'shieldPerLevel', (b) => { b.shieldPerLevel++; }, 2),
-      defineUpgrade('Ударная волна', 'Каждый сбитый взрывом дрон взрывается следом', 'blast', (b) => { b.blast = 30; }, 1),
-      defineUpgrade('Растянутый заход', 'Интервал появления дронов на 15% длиннее', 'spawnInterval', (b) => { b.spawnInterval *= 1.15; }, 4),
-      defineUpgrade('Перехватчик', 'Каждые 8 сбитых дронов дают заряд щита', 'recharge', (b) => { b.recharge = true; }, 1),
-      defineUpgrade('Фазовая защита', 'После потери заряда щита неуязвимость длится на 0,5 с дольше', 'phase', (b) => { b.phase += 0.5; }, 3)
-    ];
-
-    const rareUpgrades = [
-      defineUpgrade('Плазменные заряды', 'Урон каждого снаряда +1', 'damage', (b) => { b.damage++; }),
-      defineUpgrade('Аварийный резерв', 'Четыре заряда щита сразу', 'shield', (b) => { b.shield += 4; }),
-      defineUpgrade('Тактическая разведка', 'В следующей волне вдвое меньше обычных дронов', 'nextWaveSize', (b) => { b.nextWaveSize = 0.5; }),
-      defineUpgrade('Двойной форсаж', 'Скорость движения +25%', 'speed', (b) => { b.speed *= 1.25; }, 2),
-      defineUpgrade('Перегрузка орудий', 'На 25% меньше времени между выстрелами', 'cooldown', (b) => { b.cooldown *= 0.75; }, 2),
-      defineUpgrade('Тяжёлый залп', 'Два дополнительных снаряда в веере', 'volley', (b) => { b.spread++; }, 2),
-      defineUpgrade('Энергетическое ядро', 'Два дополнительных заряда щита в начале каждой волны', 'shieldPerLevel', (b) => { b.shieldPerLevel += 2; }, 1)
-    ];
-
-    const upgradeNumber = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
-    const upgradeDelta = new Intl.NumberFormat('ru-RU', {
-      style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 1
-    });
-    const fanShots = (b) => 1 + 2 * b.spread;
-    const upgradeStats = {
-      cooldown: ['Интервал между выстрелами', (b) => b.cooldown * 1000, 'мс'],
-      bulletSpeed: ['Скорость снаряда', (b) => b.bulletSpeed, 'пикс./с'],
-      bulletRadius: ['Радиус снаряда', (b) => b.bulletRadius, 'пикс.'],
-      speed: ['Скорость корабля', (b) => b.speed, 'пикс./с'],
-      pierce: ['Целей на снаряд', (b) => 1 + b.pierce],
-      volley: ['Снарядов в залпе', (b) => fanShots(b) + Number(b.rear) + 2 * Number(b.side)],
-      fanShots: ['Снарядов в веере', fanShots],
-      slow: ['Скорость дронов от исходной', (b) => 100 * b.slow, '%'],
-      radius: ['Радиус корабля', (b) => b.radius, 'пикс.'],
-      shield: ['Щит в начале следующей волны', (b) => b.shield + b.shieldPerLevel],
-      nextWaveSize: ['Обычных дронов в следующей волне', (b) => waveSize(level + 1, b.nextWaveSize)],
-      nextWaveSpeed: ['Скорость в следующей волне', (b) => b.speed * b.nextWaveSpeed, 'пикс./с'],
-      shieldPerLevel: ['Пополнение щита за волну', (b) => b.shieldPerLevel],
-      blast: ['Радиус взрыва', (b) => b.blast, 'пикс.'],
-      spawnInterval: ['Интервал появления от базового', (b) => 100 * b.spawnInterval, '%'],
-      recharge: ['Подзарядка за сбитых дронов', (b) => b.recharge ? '1 заряд за 8 дронов' : 'выкл.'],
-      phase: ['Неуязвимость после попадания', (b) => b.phase, 'с'],
-      damage: ['Базовый урон снаряда', (b) => b.damage],
-      singleHitDps: ['Урон/с при одном попадании за залп', (b) => b.damage / b.cooldown],
-      fanDps: ['Урон/с при попадании всего веера', (b) => fanShots(b) * b.damage / b.cooldown]
-    };
 
     try {
       best = Number(localStorage.getItem('sector-09-best')) || 0;
@@ -484,164 +703,248 @@
       // Some browsers restrict storage for files opened directly.
     }
 
-    function showScores() {
-      scoreDisplay.textContent = String(score).padStart(2, '0');
-      bestDisplay.textContent = String(best).padStart(2, '0');
-      levelDisplay.textContent = String(level).padStart(2, '0');
-      remainingDisplay.textContent = String(unspawned + enemies.length + Number(bossPending)).padStart(2, '0');
-      shieldDisplay.textContent = String(shield).padStart(2, '0');
-    }
-
     function startRound() {
       level = 1;
-      score = shield = 0;
+      wavesCleared = 0;
+      sectorHistory.length = 0;
+      gameMode = Object.hasOwn(modes, modeSelect.value) ? modeSelect.value : 'endless';
+      runSeed = gameMode === 'daily' ? dailyRunSeed() : null;
+      const { ship, weapon } = runLoadout(gameMode);
+      runClock = 0;
+      runStartCredits = hangar.credits;
+      runEnded = false;
+      runTimer.hidden = gameMode !== 'timed';
+      score = 0;
+      startedShip = ship.name;
+      rerolls = Number(gameMode !== 'daily' && hangar.perks.includes('reroll'));
+      shield = ship.shield;
       build = {
-        speed: 275, cooldown: 0.14, bulletSpeed: 745, bulletRadius: 3,
+        speed: ship.speed, cooldown: 0.14, bulletSpeed: 745, bulletRadius: 3,
         radius: 15, pierce: 0, spread: 0, damage: 1, rear: false, side: false,
-        slow: 1, shieldPerLevel: 0, blast: 0, spawnInterval: 1,
+        slow: 1, shieldPerLevel: 0, blast: 0,
         recharge: false, phase: 0.7, killsSinceCharge: 0, ranks: new Map(),
-        nextWaveSize: 1, nextWaveSpeed: 1, waveSpeed: 1
+        nextWaveSpeed: 1, waveSpeed: 1,
+        dashCooldown: ship.dash, dashRange: 1, dashDamage: 0, dashBlast: false, dashRing: false, weapon,
+        empRadius: 205, empRecharge: 15, empStun: 2, empDamage: 0,
+        poisonPools: false, reflect: false,
+        bounces: 0, fireTrail: false, blastArc: false, poison: false, statusDuration: 1
       };
+      hud.open = false;
       startLevel();
     }
 
-    function waveSize(waveLevel, multiplier) {
-      return Math.floor(Math.min(108, firstWaveSize + (waveLevel - 1) * 6) * multiplier);
+    function runLoadout(mode) {
+      if (mode === 'daily') return { ship: ships.scout, weapon: ships.scout.weapon };
+      const ship = ships[hangar.activeShip];
+      return { ship, weapon: ship.weapon };
     }
 
-    function startLevel() {
-      const layout = arenaLayouts[(level - 1) % arenaLayouts.length];
-      cover = layout.cover;
-      arenaLayoutDisplay.textContent = layout.label;
-      player.x = width / 2;
-      player.y = layout.spawnY;
+    function waveSize(waveLevel) {
+      const late = Math.max(0, waveLevel - lateWaveStart);
+      return firstWaveSize + (Math.min(waveLevel, lateWaveStart) - 1) * 6 + Math.floor(48 * late / (late + 16));
+    }
+
+    function startLevel(layout = arenaLayouts[(level - 1) % arenaLayouts.length]) {
+      activeSector = layout;
+      sectorCondition = conditionFor(level, layout);
+      mission = null;
+      rewardRoll = 0;
+      rerollButton.hidden = true;
+      sectorHistory.push(layout);
+      if (sectorHistory.length > sectorRepeatWindow) sectorHistory.shift();
+      spawnRandom = randomFor('spawn', level);
+      spawnMixRandom = randomFor('roster', level);
+      behaviorRandom = randomFor('behavior', level);
+      sectorState = prepareSector(layout, randomFor('cover', level, layout.label));
+      cover = sectorState.walls;
+      invalidateCoverNavigation();
+      arenaLayoutDisplay.textContent = sectorCondition ? layout.label + ' · ' + sectorCondition.label : layout.label;
+      weaponName.textContent = weapons[build.weapon].name;
+      resetPlayerBeam();
+      weaponStatus.hidden = build.weapon !== 'beam';
+      player.x = layout.spawnPoints.player.x;
+      player.y = layout.spawnPoints.player.y;
       player.angle = -Math.PI / 2;
       touchAimAngle = null;
-      bullets.length = enemyShots.length = enemies.length = particles.length = 0;
-      shockwaves.length = 0;
+      drainPool(bullets, releaseBullet);
+      drainPool(particles, particlePool.release);
+      drainPool(enemyShots, enemyShotPool.release);
+      enemies.length = arcs.length = firePatches.length = 0;
+      shockwaves.length = damageLabels.length = railFlashes.length = 0;
+      hitStop = damageFlash = shakeTime = 0;
+      mines.length = beams.length = portals.length = trails.length = poisonPools.length = 0;
+      dashTargets.clear();
       stopInput();
       player.radius = build.radius;
       shotCooldown = invulnerable = 0;
-      unspawned = waveSize(level, build.nextWaveSize);
+      dashTime = dashCooldown = trailTimer = waveTime = objectiveTime = 0;
       bossPending = level % 5 === 0;
       wave = level === 1 ? openingWave : wavePatterns[(level - 1) % wavePatterns.length];
+      if (layout.objective && !bossPending) {
+        wave = { label: 'Захват реактора', objective: layout.objective, roster: ['barrier', 'laser', 'summoner'],
+          intervals: [0.45, 0.75, 2.4] };
+      }
+      const special = missionFor(level, layout);
+      mission = prepareMission(special);
+      if (mission) wave = { ...wave, label: special.label, objective: mission.id, laneOffsets: undefined };
+      unspawned = wave.objective ? 0 : Math.ceil(waveSize(level) * (sectorCondition?.density ?? 1));
+      objectiveDuration = wave.objective === 'capture' ? Math.min(15, 8 + Math.floor(level / 5))
+        : Math.min(44, 22 + Math.floor(level / 5) * 3);
+      objectiveLabel.textContent = mission ? special.hud : wave.objective === 'survive' ? 'Выжить' : wave.objective === 'capture' ? 'Захват' : 'Цели';
       waveTypeDisplay.textContent = wave.label;
       spawned = 0;
       build.waveSpeed = build.nextWaveSpeed;
-      build.nextWaveSize = build.nextWaveSpeed = 1;
-      shield += build.shieldPerLevel;
+      build.nextWaveSpeed = 1;
+      shield = Math.min(maxShield, Math.max(1, shield) + build.shieldPerLevel + layout.reward +
+        Number(level === 1 && gameMode !== 'daily' && hangar.perks.includes('shield')));
       nextSpawn = 0.4;
+      combo = comboTime = empCooldown = 0;
+      empMeter.hidden = level <= 5;
+      if (level >= 10) unlockAchievement('sector10');
       playing = true;
+      if (level > 1) playWaveChord();
+      showFlightInterface();
+      welcome.hidden = true;
       overlay.hidden = true;
+      resultActions.hidden = true;
+      rewardBuild.hidden = true;
+      rewardBuild.open = false;
+      keyboardAngle = null;
       choices.hidden = true;
       choices.replaceChildren();
       overlay.classList.remove('upgrade-panel');
-      startButton.hidden = false;
       showScores();
+      canvas.focus({ preventScroll: true });
     }
 
-    function finishLevel() {
-      playing = false;
-      enemyShots.length = 0;
-      stopInput();
-      const bossWave = level % 5 === 0;
-      title.textContent = bossWave ? 'Босс повержен' : `Уровень ${level} пройден`;
-      message.textContent = bossWave ? 'Выбери одно редкое улучшение' : 'Выбери одно улучшение';
-      choices.classList.toggle('rare', bossWave);
-      startButton.hidden = true;
-      overlay.classList.add('upgrade-panel');
-      choices.hidden = false;
-      overlay.hidden = false;
-
-      const pool = bossWave ? rareUpgrades : upgrades;
-      const available = pool.filter((upgrade) => (build.ranks.get(upgrade) ?? 0) < upgrade.limit);
-      const current = { ...build, shield };
-      const firstChoice = level === 1 ? available.indexOf(heavyCharges) : -1;
-      for (let i = 0; i < 3; i++) {
-        const index = i === 0 && firstChoice >= 0 ? firstChoice : Math.floor(Math.random() * available.length);
-        const [upgrade] = available.splice(index, 1);
-        const { name, description, stat, cost, comparison, apply, limit } = upgrade;
-        const rank = build.ranks.get(upgrade) ?? 0;
-        const next = { ...current };
-        apply(next);
-        const button = document.createElement('button');
-        const label = document.createElement('strong');
-        const rankLabel = document.createElement('span');
-        label.textContent = name;
-        rankLabel.textContent = `Ранг ${rank} → ${rank + 1}${Number.isFinite(limit) ? ` из ${limit}` : ''}`;
-        button.type = 'button';
-        button.append(label, rankLabel);
-        if (description) {
-          const detail = document.createElement('span');
-          detail.textContent = description;
-          button.append(detail);
-        }
-        button.append(upgradePreview(stat, current, next));
-        if (cost) button.append(upgradePreview(cost, current, next, 'cost'));
-        if (comparison) button.append(upgradePreview(comparison, current, next, 'comparison'));
-        button.addEventListener('click', () => {
-          if (playing) return;
-          const { shield: nextShield, ...nextBuild } = next;
-          shield = nextShield;
-          build = nextBuild;
-          build.ranks.set(upgrade, rank + 1);
-          level++;
-          startLevel();
-        });
-        choices.append(button);
-      }
-      overlay.scrollTop = 0;
-      choices.firstElementChild.focus({ preventScroll: true });
-    }
-
-    function upgradePreview(stat, current, next, kind) {
-      const [name, readStat, unit] = upgradeStats[stat];
-      const before = readStat(current);
-      const after = readStat(next);
-      const preview = document.createElement('span');
-      const values = document.createElement('strong');
-      preview.className = 'upgrade-preview';
-      preview.textContent = name;
-      values.textContent = typeof before === 'number'
-        ? `${upgradeNumber.format(before)} → ${upgradeNumber.format(after)}${unit ? ` ${unit}` : ''}`
-        : `${before} → ${after}`;
-      if (kind === 'cost') {
-        preview.classList.add('upgrade-cost');
-        preview.textContent = `Цена · ${name}`;
-      } else if (kind === 'comparison') {
-        preview.classList.add('upgrade-comparison');
-      }
-      if (kind) {
-        const relativeChange = after / before - 1;
-        if (relativeChange < 0) preview.classList.add('upgrade-cost');
-        values.textContent += ` (${upgradeDelta.format(relativeChange)})`;
-      }
-      preview.append(values);
-      return preview;
-    }
-
-    function endRound() {
+    function endRound(timed = false, left = false, failure = '') {
+      if (runEnded) return;
+      runEnded = true;
+      earnRunCredits();
+      if (timed && wavesCleared >= timedAchievementWaves) unlockAchievement('timed');
+      rerollButton.hidden = true;
+      copyResultButton.hidden = gameMode !== 'daily';
+      copyResultButton.textContent = 'Скопировать результат';
+      resultText = dailyResultText();
       playing = false;
       stopInput();
-      title.textContent = 'Сектор потерян';
+      showFlightInterface();
+      title.textContent = timed ? 'Время вышло' : left ? 'Забег завершён' : 'Сектор потерян';
       message.textContent = `Уровень ${level}. Сбито дронов: ${score}. Рекорд: ${best}.`;
-      startButton.textContent = 'Играть снова';
+      message.textContent += ' Кредиты: +' + (hangar.credits - runStartCredits) + '.';
+      if (failure) message.textContent = failure + ' ' + message.textContent;
+      resultActions.hidden = false;
       overlay.hidden = false;
+      playAgainButton.focus();
+    }
+
+    function showWelcome() {
+      overlay.hidden = true;
+      welcome.hidden = false;
+      welcome.scrollTop = 0;
+      steerMenuShip(0, 0);
+      updateMenu();
       startButton.focus();
     }
 
-    function aim(event) {
-      touchAimAngle = null;
+    function resizeArena() {
+      const bounds = arena.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) return;
+      const nextWidth = Math.max(width, Math.round(height * bounds.width / bounds.height));
+      if (nextWidth !== canvas.width) {
+        const narrowed = nextWidth < canvas.width;
+        canvas.width = nextWidth;
+        arenaBounds.left = (width - nextWidth) / 2;
+        arenaBounds.right = arenaBounds.left + nextWidth;
+        if (narrowed) {
+          player.x = clampArenaX(player.x, 30);
+          for (const enemy of enemies) {
+            if (enemy.x >= arenaBounds.left && enemy.x <= arenaBounds.right) continue;
+            enemy.x = enemy.startX = clampArenaX(enemy.x, enemy.radius);
+          }
+        }
+        invalidateCoverNavigation();
+        spaceBackdrops.clear();
+      }
+      resizeStationDeck(bounds.width, bounds.height);
+      syncPointerPosition();
+    }
+
+    function syncPointerPosition() {
+      if (pointer.clientX === null) return;
       const bounds = canvas.getBoundingClientRect();
-      pointer.x = (event.clientX - bounds.left) * width / bounds.width;
-      pointer.y = (event.clientY - bounds.top) * height / bounds.height;
-      player.angle = Math.atan2(pointer.y - player.y, pointer.x - player.x);
+      if (!bounds.width || !bounds.height) return;
+      const x = (pointer.clientX - bounds.left) / bounds.width;
+      const y = (pointer.clientY - bounds.top) / bounds.height;
+      pointer.x = arenaBounds.left + canvas.width * (portraitView?.matches ? y : x);
+      pointer.y = height * (portraitView?.matches ? 1 - x : y);
+      pointer.inside = x >= 0 && x <= 1 && y >= 0 && y <= 1;
+      canvas.classList.toggle('mouse-aim', pointer.inside);
+    }
+
+    function aim(event) {
+      keyboardAngle = touchAimAngle = null;
+      pointer.clientX = event.clientX;
+      pointer.clientY = event.clientY;
+      syncPointerPosition();
+      orientToAim();
     }
 
     function stopInput() {
       keys.clear();
       pointer.held = false;
+      playerBeam.visible = false;
+      dashTime = 0;
       touchSticks.forEach(releaseStick);
+    }
+
+    function showFlightInterface() {
+      arena.classList.toggle('in-flight', playing);
+      hud.hidden = pauseButton.hidden = !playing;
+      touchActions.hidden = !playing || !(touchControls?.matches || touchSeen);
+      empButton.hidden = level <= 5;
+    }
+
+    function movementDirection() {
+      const { x, y } = moveStick.contact ? moveStick : {
+        x: Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft')),
+        y: Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp'))
+      };
+      return portraitView?.matches ? { x: y, y: -x } : { x, y };
+    }
+
+    function useEmp() {
+      if (!playing || interrupt.open || settingsDialog.open || level <= 5 || empCooldown > 0) return;
+      empCooldown = build.empRecharge;
+      const radius = build.empRadius;
+      shakeScreen(5);
+      shockwaves.push({ x: player.x, y: player.y, radius, age: 0, color: '#b5edff', flash: true, essential: true });
+      for (let i = enemyShots.length - 1; i >= 0; i--) {
+        const shot = enemyShots[i];
+        if (Math.hypot(shot.x - player.x, shot.y - player.y) > radius) continue;
+        enemyShots.splice(i, 1);
+        enemyShotPool.release(shot);
+      }
+      for (const enemy of enemies) {
+        if (Math.hypot(enemy.x - player.x, enemy.y - player.y) > radius) continue;
+        applyStatus(enemy, 'stun', build.empStun);
+        if (build.empDamage) damageEnemy(enemy, build.empDamage, enemy.x, enemy.y);
+      }
+      clearDefeatedEnemies();
+      playSound('arc', player.x);
+    }
+
+    function startDash() {
+      if (!playing || interrupt.open || dashCooldown > 0) return;
+      const { x, y } = movementDirection();
+      const angle = x || y ? Math.atan2(y, x) : player.angle;
+      dashDirection = { x: Math.cos(angle), y: Math.sin(angle) };
+      dashTargets.clear();
+      dashTime = dashDuration;
+      dashCooldown = build.dashCooldown;
+      invulnerable = Math.max(invulnerable, dashDuration);
+      playSound('dash', player.x);
+      showCombatStatus();
     }
 
     function releaseStick(stick) {
@@ -664,12 +967,13 @@
       stick.indicator.style.setProperty('--stick-x', `${stick.x * stickRadius}px`);
       stick.indicator.style.setProperty('--stick-y', `${stick.y * stickRadius}px`);
       if (stick === aimStick && strength > 0) {
-        touchAimAngle = player.angle = Math.atan2(dy, dx);
+        keyboardAngle = null;
+        touchAimAngle = player.angle = portraitView?.matches ? Math.atan2(-dx, dy) : Math.atan2(dy, dx);
       }
     }
 
     function startTouch(event) {
-      const bounds = canvas.getBoundingClientRect();
+      const bounds = arena.getBoundingClientRect();
       const x = event.clientX - bounds.left;
       const y = event.clientY - bounds.top;
       const stick = x < bounds.width / 2 ? moveStick : aimStick;
@@ -681,8 +985,8 @@
       moveStickTo(stick, event.clientX, event.clientY);
       canvas.setPointerCapture(event.pointerId);
       if (stick === aimStick) {
+        keyboardAngle = null;
         touchAimAngle = player.angle;
-        if (shotCooldown <= 0) fire();
       }
     }
 
@@ -695,32 +999,79 @@
       }
     }
 
-    function showInterrupt(restart) {
+    function playFromMenu() {
+      enableAudio();
+      startRound();
+    }
+
+    startButton.addEventListener('click', playFromMenu);
+    playAgainButton.addEventListener('click', playFromMenu);
+    document.querySelector('#return-menu').addEventListener('click', showWelcome);
+    bindSettings();
+    function syncFullscreenButton() {
+      fullscreenButton.hidden = !document.fullscreenEnabled;
+      fullscreenButton.textContent = document.fullscreenElement ? 'Выйти из полноэкранного режима' : 'Во весь экран';
+    }
+
+    fullscreenButton.addEventListener('click', async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen();
+      } catch {
+        // The arena already fills the viewport when the browser blocks fullscreen.
+      }
+    });
+    document.addEventListener('fullscreenchange', () => {
+      syncFullscreenButton();
+      resizeArena();
+    });
+    function openSettings() {
       stopInput();
-      restartPending = restart;
-      interruptTitle.textContent = restart ? 'Начать заново?' : 'Пауза';
-      restartWarning.hidden = !restart || (!playing && choices.hidden);
-      resumeButton.textContent = restart ? 'Отмена' : 'Продолжить';
-      restartButton.hidden = !restart;
-      if (!interrupt.open) interrupt.showModal();
-      resumeButton.focus();
+      settingsDialog.showModal();
+    }
+    document.querySelector('#settings-open').addEventListener('click', openSettings);
+    document.querySelector('#settings-pause').addEventListener('click', openSettings);
+    function updateMenu() {
+      dailyReset.hidden = modeSelect.value !== 'daily';
+      if (!dailyReset.hidden) dailyReset.textContent = `Сброс в ${dailyResetTime()} по местному времени.`;
+      const { weapon } = runLoadout(modeSelect.value);
+      menuWeapon.textContent = weapons[weapon].name;
+      drawMenuShip(weapon);
     }
 
-    function closeInterrupt() {
-      restartPending = false;
-      interrupt.close();
-      previousFrame = performance.now();
+    function steerMenuShip(x, y) {
+      menuFlight.style.setProperty('--ship-x', `${Math.round(x * 26)}px`);
+      menuFlight.style.setProperty('--ship-y', `${Math.round(y * 16)}px`);
+      menuFlight.style.setProperty('--ship-bank', `${x * 5 + y * 2}deg`);
     }
 
-    function dismissInterrupt() {
-      if (restartPending && returnToPause) showInterrupt(false);
-      else closeInterrupt();
-    }
-
-    startButton.addEventListener('click', startRound);
+    welcome.addEventListener('pointermove', (event) => {
+      if (event.pointerType !== 'mouse' || !effectsActive()) return;
+      const bounds = welcome.getBoundingClientRect();
+      const x = (event.clientX - bounds.left) * 2 / bounds.width - 1;
+      const y = (event.clientY - bounds.top) * 2 / bounds.height - 1;
+      steerMenuShip(x, y);
+    });
+    welcome.addEventListener('pointerleave', () => steerMenuShip(0, 0));
+    modeSelect.addEventListener('change', updateMenu);
+    document.querySelector('#close-settings').addEventListener('click', () => settingsDialog.close());
+    document.querySelector('#hangar-open').addEventListener('click', showHangar);
+    document.querySelector('#close-hangar').addEventListener('click', () => hangarDialog.close());
+    empButton.addEventListener('click', useEmp);
+    dashButton.addEventListener('click', startDash);
+    pauseButton.addEventListener('click', () => showInterrupt());
+    document.querySelector('#leave-run').addEventListener('click', () => {
+      returnToPause = true;
+      showInterrupt('leave');
+    });
+    document.querySelector('#confirm-leave').addEventListener('click', () => {
+      closeInterrupt();
+      endRound(false, true);
+    });
     resumeButton.addEventListener('click', dismissInterrupt);
     restartButton.addEventListener('click', () => {
       closeInterrupt();
+      enableAudio();
       startRound();
     });
     interrupt.addEventListener('cancel', (event) => {
@@ -728,15 +1079,25 @@
       dismissInterrupt();
     });
     window.addEventListener('keydown', (event) => {
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.ctrlKey || event.metaKey || event.altKey || settingsDialog.open || hangarDialog.open) return;
+      if (playing && !interrupt.open && ['KeyJ', 'KeyK', 'KeyL', 'KeyQ'].includes(event.code)) {
+        event.preventDefault();
+        if (event.code === 'KeyQ') useEmp();
+        else keys.add(event.code);
+        return;
+      }
       if (event.code === 'Escape' && (playing || interrupt.open)) {
         event.preventDefault();
         if (event.repeat) return;
         if (interrupt.open) dismissInterrupt();
-        else showInterrupt(false);
-      } else if (event.code === 'KeyR' && !event.repeat && !restartPending) {
+        else showInterrupt();
+      } else if (event.code === 'KeyR' && !event.repeat && interruptAction === 'pause' && (playing || !choices.hidden)) {
         returnToPause = interrupt.open;
-        showInterrupt(true);
+        showInterrupt('restart');
+      } else if (playing && !interrupt.open && (event.code === 'ShiftLeft' || event.code === 'ShiftRight' ||
+          (event.code === 'Space' && !event.target?.closest?.('button, summary, select, input')))) {
+        event.preventDefault();
+        if (!event.repeat) startDash();
       } else if (playing && !interrupt.open && movementKeys.has(event.code)) {
         event.preventDefault();
         keys.add(event.code);
@@ -744,13 +1105,16 @@
     });
     window.addEventListener('keyup', (event) => keys.delete(event.code));
     window.addEventListener('blur', stopInput);
+    window.addEventListener('resize', resizeArena);
+    window.addEventListener('scroll', syncPointerPosition, { passive: true });
     document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && !welcome.hidden) updateMenu();
       if (!document.hidden || !playing) return;
-      if (restartPending) returnToPause = true;
-      else if (!interrupt.open) showInterrupt(false);
+      if (interruptAction !== 'pause') returnToPause = true;
+      else if (!interrupt.open) showInterrupt();
     });
     window.addEventListener('pointermove', (event) => {
-      if (!playing || interrupt.open) return;
+      if (!playing || interrupt.open || settingsDialog.open) return;
       if (event.pointerType === 'touch') {
         const stick = touchSticks.find(({ contact }) => contact?.id === event.pointerId);
         if (stick) moveStickTo(stick, event.clientX, event.clientY);
@@ -758,650 +1122,60 @@
         aim(event);
       }
     });
-    canvas.addEventListener('pointerdown', (event) => {
-      if (!playing || interrupt.open || event.button !== 0) return;
+    arena.addEventListener('pointerdown', (event) => {
+      if (!playing || interrupt.open || settingsDialog.open || event.button !== 0) return;
+      if (event.target !== canvas && event.target !== arena) return;
       if (event.pointerType === 'touch') {
+        enableAudio();
+        touchSeen = true;
+        showFlightInterface();
         startTouch(event);
         return;
       }
-      if (aimStick.contact) return;
+      if (event.target !== canvas || aimStick.contact) return;
+      enableAudio();
       aim(event);
       pointer.held = true;
       if (shotCooldown <= 0) fire();
+    });
+    canvas.addEventListener('pointerleave', () => {
+      pointer.inside = false;
+      canvas.classList.remove('mouse-aim');
     });
     window.addEventListener('pointerup', endPointer);
     window.addEventListener('pointercancel', endPointer);
     canvas.addEventListener('lostpointercapture', endPointer);
 
-    function fire() {
-      for (let i = -build.spread; i <= build.spread; i++) launchBullet(player.angle + i * 0.16);
-      if (build.rear) launchBullet(player.angle + Math.PI);
-      if (build.side) {
-        launchBullet(player.angle - Math.PI / 2);
-        launchBullet(player.angle + Math.PI / 2);
-      }
-      shotCooldown = build.cooldown;
-    }
-
-    function launchBullet(angle) {
-      const dx = Math.cos(angle);
-      const dy = Math.sin(angle);
-      bullets.push({
-        x: player.x + dx * 23, y: player.y + dy * 23,
-        vx: dx * build.bulletSpeed, vy: dy * build.bulletSpeed,
-        radius: build.bulletRadius, hitsLeft: 1 + build.pierce, hitEnemies: new Set()
-      });
-    }
-
-    function spawnEnemy() {
-      const slot = spawned % wave.roster.length;
-      const type = wave.roster[slot];
-      const { radius, speed, health, color } = droneTypes[type];
-      if (slot === 0 || !wave.laneOffsets) {
-        formationEdge = Math.floor(Math.random() * 4);
-        formationLane = wave.laneOffsets ? 0.2 + Math.random() * 0.6 : Math.random();
-        formationSide = Math.random() < 0.5 ? -1 : 1;
-      }
-      const edge = wave.oppositeSides && slot === 1 ? oppositeEdges[formationEdge] : formationEdge;
-      const lane = formationLane + (wave.laneOffsets?.[slot] ?? 0);
-      const horizontal = edge < 2;
-      const outside = radius + 3;
-      const x = horizontal ? 30 + lane * (width - 60) : edge === 2 ? -outside : width + outside;
-      const y = horizontal ? edge === 0 ? -outside : height + outside : 30 + lane * (height - 60);
-      const enemy = {
-        x, y, type, radius, health, color, angle: 0,
-        side: formationSide,
-        speed: (speed + Math.random() * 20 + Math.min((level - 1) * 11, 130)) * build.slow
-      };
-      if (type === 'shooter') {
-        enemy.windup = 0;
-        enemy.cooldown = 0.5;
-      }
-      enemies.push(enemy);
-      spawned++;
-      return wave.intervals?.[slot] ?? 1;
-    }
-
-    function overlaps(a, b) {
-      return (a.x - b.x) ** 2 + (a.y - b.y) ** 2 <= (a.radius + b.radius) ** 2;
-    }
-
-    function spawnBoss() {
-      const x = width / 2;
-      const y = player.y < height / 2 ? height - 58 : 58;
-      const maxHealth = Math.min(42, 16 + (level / 5 - 1) * 4);
-      const shieldMode = level % 10 === 0 ? 'volley' : 'rotating';
-      enemies.push({
-        type: 'boss', x, y, radius: 38, speed: 155 * build.slow, color: bossColor,
-        health: maxHealth, maxHealth, angle: 0, shieldMode, shieldAngle: 0,
-        vulnerableTime: 0, windup: 0, cooldown: 0.8
-      });
-      if (shieldMode === 'volley') waveTypeDisplay.textContent = 'Босс уязвим после залпа';
-      bossPending = false;
-    }
-
-    function bossShieldBlocks(enemy, impactX, impactY, timeToStepEnd) {
-      let openAngle;
-      if (enemy.shieldMode === 'volley') {
-        // Check the window at impact, including steps that cross the volley or recovery end.
-        const remaining = enemy.vulnerableTime + timeToStepEnd;
-        if (remaining <= 0 || remaining > bossVulnerability) return true;
-        openAngle = enemy.angle;
-      } else {
-        openAngle = enemy.shieldAngle - timeToStepEnd * bossShieldSpeed;
-      }
-      const impact = Math.atan2(impactY, impactX);
-      const difference = impact - openAngle;
-      return Math.cos(difference) < Math.cos(bossOpening);
-    }
-
-    // Fraction of the step before a moving projectile first touches a moving target.
-    function projectileIntersection(projectile, target, x, y, dx, dy) {
-      const offsetX = projectile.x - x;
-      const offsetY = projectile.y - y;
-      const radius = projectile.radius + target.radius;
-      const distance = offsetX ** 2 + offsetY ** 2 - radius ** 2;
-      if (distance <= 0) return 0;
-      const approach = offsetX * dx + offsetY * dy;
-      if (approach >= 0) return Infinity;
-      const speedSquared = dx ** 2 + dy ** 2;
-      const discriminant = approach ** 2 - speedSquared * distance;
-      if (discriminant < 0) return Infinity;
-      const time = distance / (-approach + Math.sqrt(discriminant));
-      return time <= 1 ? time : Infinity;
-    }
-
-    // Fraction of the segment travelled before entering the first wall.
-    function coverIntersection(x, y, dx, dy, padding = 0) {
-      let first = Infinity;
-      for (const wall of cover) {
-        let enter = 0;
-        let exit = 1;
-        for (const [origin, delta, min, max] of [
-          [x, dx, wall.x - padding, wall.x + wall.width + padding],
-          [y, dy, wall.y - padding, wall.y + wall.height + padding]
-        ]) {
-          if (delta === 0) {
-            if (origin < min || origin > max) exit = -1;
-          } else {
-            const a = (min - origin) / delta;
-            const b = (max - origin) / delta;
-            enter = Math.max(enter, Math.min(a, b));
-            exit = Math.min(exit, Math.max(a, b));
-          }
-        }
-        if (enter <= exit) first = Math.min(first, enter);
-      }
-      return first;
-    }
-
-    function moveDrone(enemy, dx, dy) {
-      if (coverIntersection(enemy.x, enemy.y, dx, dy, enemy.radius) !== Infinity) return false;
-      enemy.x += dx;
-      enemy.y += dy;
-      return true;
-    }
-
-    function steerAroundCover(enemy, targetX, targetY) {
-      const { x, y, radius } = enemy;
-      if (coverIntersection(x, y, targetX, targetY, radius) === Infinity) {
-        enemy.waypoint = null;
-        return Math.atan2(targetY, targetX);
-      }
-
-      let goalX = x + targetX;
-      let goalY = y + targetY;
-      // Large drones may need to approach a player who is hugging a wall.
-      for (const wall of cover) {
-        const left = goalX - (wall.x - radius);
-        const right = wall.x + wall.width + radius - goalX;
-        const top = goalY - (wall.y - radius);
-        const bottom = wall.y + wall.height + radius - goalY;
-        if (Math.min(left, right, top, bottom) < 0) continue;
-        if (Math.min(left, right) < Math.min(top, bottom)) {
-          goalX += left < right ? -left - 1 : right + 1;
-        } else {
-          goalY += top < bottom ? -top - 1 : bottom + 1;
-        }
-        if (coverIntersection(x, y, goalX - x, goalY - y, radius) === Infinity) {
-          enemy.waypoint = null;
-          return Math.atan2(goalY - y, goalX - x);
-        }
-        break;
-      }
-
-      if (!enemy.waypoint) enemy.waypoint = findCoverWaypoint(x, y, goalX, goalY, radius);
-      const waypoint = enemy.waypoint;
-      return waypoint ? Math.atan2(waypoint.y - y, waypoint.x - x) : Math.atan2(targetY, targetX);
-    }
-
-    function findCoverWaypoint(x, y, goalX, goalY, radius) {
-      const margin = radius + 6;
-      const corners = [];
-      for (const wall of cover) {
-        for (const cx of [wall.x - margin, wall.x + wall.width + margin]) {
-          for (const cy of [wall.y - margin, wall.y + wall.height + margin]) {
-            const corner = { x: cx, y: cy };
-            const distance = Math.hypot(cx - x, cy - y);
-            const reachable = distance >= 1 && coverIntersection(x, y, cx - x, cy - y, radius) === Infinity;
-            corners.push({ corner, distance: reachable ? distance : Infinity, first: corner, visited: false });
-          }
-        }
-      }
-
-      // Find the shortest route through mutually visible corners.
-      let bestDistance = Infinity;
-      let waypoint = null;
-      while (true) {
-        let next = null;
-        for (const point of corners) {
-          if (!point.visited && point.distance < (next?.distance ?? bestDistance)) next = point;
-        }
-        if (!next) return waypoint;
-        next.visited = true;
-        const { x: cx, y: cy } = next.corner;
-        const total = next.distance + Math.hypot(goalX - cx, goalY - cy);
-        if (total < bestDistance && coverIntersection(cx, cy, goalX - cx, goalY - cy, radius) === Infinity) {
-          bestDistance = total;
-          waypoint = next.first;
-        }
-        for (const point of corners) {
-          if (point.visited) continue;
-          const dx = point.corner.x - cx;
-          const dy = point.corner.y - cy;
-          const distance = next.distance + Math.hypot(dx, dy);
-          if (distance >= point.distance || coverIntersection(cx, cy, dx, dy, radius) !== Infinity) continue;
-          point.distance = distance;
-          point.first = next.first;
-        }
-      }
-    }
-
-    function advanceDrone(enemy, angle, step) {
-      const waypoint = enemy.waypoint;
-      if (waypoint) step = Math.min(step, Math.hypot(waypoint.x - enemy.x, waypoint.y - enemy.y));
-      moveDrone(enemy, Math.cos(angle) * step, Math.sin(angle) * step);
-      if (waypoint && Math.hypot(waypoint.x - enemy.x, waypoint.y - enemy.y) < 1) enemy.waypoint = null;
-    }
-
-    function updateShooter(enemy, targetX, targetY, dt) {
-      if (enemy.shieldMode === 'volley') {
-        const recovering = enemy.vulnerableTime > 0;
-        enemy.vulnerableTime = Math.max(0, enemy.vulnerableTime) - dt;
-        if (recovering) {
-          enemy.cooldown -= dt;
-          return;
-        }
-      }
-      if (enemy.windup > 0) {
-        enemy.windup -= dt;
-        if (enemy.windup <= 0) {
-          const volley = enemy.type === 'boss' ? bossVolley : [0];
-          for (const offset of volley) {
-            const angle = enemy.angle + offset;
-            enemyShots.push({
-              x: enemy.x, y: enemy.y, radius: 5,
-              vx: Math.cos(angle) * 515, vy: Math.sin(angle) * 515
-            });
-          }
-          if (enemy.shieldMode === 'volley') enemy.vulnerableTime = bossVulnerability + enemy.windup;
-          enemy.cooldown = 1.65;
-        }
-        return;
-      }
-      enemy.angle = Math.atan2(targetY, targetX);
-      enemy.cooldown -= dt;
-      const range = Math.hypot(targetX, targetY);
-      const clear = coverIntersection(enemy.x, enemy.y, targetX, targetY, 5) === Infinity;
-      if (range >= 235 && range <= 400 && clear && enemy.cooldown <= 0) {
-        enemy.windup = shooterWindup;
-        return;
-      }
-      const step = enemy.speed * dt;
-      if (range < 235 && clear) {
-        enemy.waypoint = null;
-        const x = Math.max(enemy.radius, Math.min(width - enemy.radius, enemy.x - Math.cos(enemy.angle) * step));
-        const y = Math.max(enemy.radius, Math.min(height - enemy.radius, enemy.y - Math.sin(enemy.angle) * step));
-        moveDrone(enemy, x - enemy.x, y - enemy.y);
-      } else if (range > 330 || !clear) {
-        advanceDrone(enemy, steerAroundCover(enemy, targetX, targetY), step);
-      }
-    }
-
-    function takeHit() {
-      if (shield === 0) {
-        endRound();
-        return false;
-      }
-      shield--;
-      invulnerable = build.phase;
-      showScores();
-      return true;
-    }
-
-    function defeatEnemy(enemy) {
-      score++;
-      if (build.recharge && ++build.killsSinceCharge === 8) {
-        shield++;
-        build.killsSinceCharge = 0;
-      }
-      if (score > best) {
-        best = score;
-        try {
-          localStorage.setItem('sector-09-best', String(best));
-        } catch {
-          // Keep the record in memory when storage is unavailable.
-        }
-      }
-      for (let i = 0; i < 10; i++) {
-        const angle = Math.random() * Math.PI * 2;
-        const speed = 35 + Math.random() * 135;
-        particles.push({
-          x: enemy.x, y: enemy.y, vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed, life: 0.25 + Math.random() * 0.2
-        });
-      }
-    }
-
-    function defeatWithChain(index) {
-      const defeated = enemies.splice(index, 1);
-      for (let i = 0; i < defeated.length; i++) {
-        const enemy = defeated[i];
-        defeatEnemy(enemy);
-        if (enemy.type === 'boss') enemyShots.length = 0;
-        if (build.blast === 0) continue;
-
-        shockwaves.push({ x: enemy.x, y: enemy.y, age: -Math.min(i * 0.04, 0.2) });
-        for (let j = enemies.length - 1; j >= 0; j--) {
-          const nearby = enemies[j];
-          if (nearby.type !== 'boss' && Math.hypot(nearby.x - enemy.x, nearby.y - enemy.y) <= build.blast) {
-            defeated.push(enemies.splice(j, 1)[0]);
-          }
-        }
-      }
-      showScores();
-    }
-
-    function update(dt) {
-      const right = keys.has('KeyD') || keys.has('ArrowRight');
-      const left = keys.has('KeyA') || keys.has('ArrowLeft');
-      const down = keys.has('KeyS') || keys.has('ArrowDown');
-      const up = keys.has('KeyW') || keys.has('ArrowUp');
-      const dx = moveStick.contact ? moveStick.x : Number(right) - Number(left);
-      const dy = moveStick.contact ? moveStick.y : Number(down) - Number(up);
-      const step = build.speed * build.waveSpeed * dt / Math.max(1, Math.hypot(dx, dy));
-      const margin = 30;
-      const playerStartX = player.x;
-      const playerStartY = player.y;
-      const nextX = Math.max(margin, Math.min(width - margin, player.x + dx * step));
-      const nextY = Math.max(margin, Math.min(height - margin, player.y + dy * step));
-      if (coverIntersection(player.x, player.y, nextX - player.x, 0, player.radius) === Infinity) player.x = nextX;
-      if (coverIntersection(player.x, player.y, 0, nextY - player.y, player.radius) === Infinity) player.y = nextY;
-      player.angle = touchAimAngle ?? Math.atan2(pointer.y - player.y, pointer.x - player.x);
-
-      invulnerable -= dt;
-      nextSpawn -= dt;
-      if (unspawned > 0 && nextSpawn <= 0) {
-        const interval = spawnEnemy();
-        unspawned--;
-        nextSpawn = Math.max(0.25, 0.8 - (level - 1) * 0.055) * build.spawnInterval * interval;
-      }
-
-      shotCooldown -= dt;
-      if ((pointer.held || aimStick.contact) && shotCooldown <= 0) fire();
-
-      for (const enemy of enemies) {
-        enemy.startX = enemy.x;
-        enemy.startY = enemy.y;
-        const targetX = player.x - enemy.x;
-        const targetY = player.y - enemy.y;
-        if (enemy.type === 'shooter' || enemy.type === 'boss') {
-          if (enemy.shieldMode === 'rotating') {
-            enemy.shieldAngle = (enemy.shieldAngle + dt * bossShieldSpeed) % (2 * Math.PI);
-          }
-          updateShooter(enemy, targetX, targetY, dt);
-          continue;
-        }
-        enemy.angle = steerAroundCover(enemy, targetX, targetY);
-        const step = enemy.speed * dt;
-        if (enemy.type === 'flanker' && !enemy.waypoint) {
-          const distance = Math.hypot(targetX, targetY);
-          const approach = Math.min(1, Math.max(0, (distance - 60) / 210));
-          const angle = enemy.angle + enemy.side * approach * 0.72;
-          if (moveDrone(enemy, Math.cos(angle) * step, Math.sin(angle) * step)) {
-            enemy.angle = angle;
-            continue;
-          }
-        }
-        advanceDrone(enemy, enemy.angle, step);
-      }
-
-      for (let i = bullets.length - 1; i >= 0; i--) {
-        const bullet = bullets[i];
-        const moveX = bullet.vx * dt;
-        const moveY = bullet.vy * dt;
-        const wall = coverIntersection(bullet.x, bullet.y, moveX, moveY, bullet.radius);
-        const hits = [];
-        for (const enemy of enemies) {
-          if (bullet.hitEnemies.has(enemy)) continue;
-          const relativeX = moveX - (enemy.x - enemy.startX);
-          const relativeY = moveY - (enemy.y - enemy.startY);
-          const time = projectileIntersection(bullet, enemy, enemy.startX, enemy.startY, relativeX, relativeY);
-          if (time < wall) hits.push({ enemy, time, relativeX, relativeY });
-        }
-        hits.sort((a, b) => a.time - b.time);
-        for (const { enemy, time, relativeX, relativeY } of hits) {
-          const index = enemies.indexOf(enemy);
-          if (index === -1) continue;
-          if (enemy.type === 'boss' && bossShieldBlocks(enemy,
-            bullet.x - enemy.startX + relativeX * time,
-            bullet.y - enemy.startY + relativeY * time,
-            (1 - time) * dt)) {
-            bullet.hitsLeft = 0;
-            break;
-          }
-          enemy.health -= build.damage + bullet.hitEnemies.size;
-          bullet.hitEnemies.add(enemy);
-          if (enemy.health <= 0) defeatWithChain(index);
-          bullet.hitsLeft--;
-          if (bullet.hitsLeft === 0) break;
-        }
-        bullet.x += moveX;
-        bullet.y += moveY;
-        if (wall !== Infinity || bullet.hitsLeft === 0 ||
-            bullet.x < 0 || bullet.x > width || bullet.y < 0 || bullet.y > height) {
-          bullets.splice(i, 1);
-        }
-      }
-
-      for (let i = enemyShots.length - 1; i >= 0; i--) {
-        const shot = enemyShots[i];
-        const moveX = shot.vx * dt;
-        const moveY = shot.vy * dt;
-        const wall = coverIntersection(shot.x, shot.y, moveX, moveY, shot.radius);
-        const time = projectileIntersection(shot, player, playerStartX, playerStartY,
-          moveX - (player.x - playerStartX), moveY - (player.y - playerStartY));
-        const hit = time < wall;
-        shot.x += moveX;
-        shot.y += moveY;
-        if (wall !== Infinity || hit || shot.x < 0 || shot.x > width || shot.y < 0 || shot.y > height) {
-          enemyShots.splice(i, 1);
-        }
-        if (hit && invulnerable <= 0 && !takeHit()) return;
-      }
-
-      for (let i = particles.length - 1; i >= 0; i--) {
-        const particle = particles[i];
-        particle.x += particle.vx * dt;
-        particle.y += particle.vy * dt;
-        particle.life -= dt;
-        if (particle.life <= 0) particles.splice(i, 1);
-      }
-      for (let i = shockwaves.length - 1; i >= 0; i--) {
-        shockwaves[i].age += dt;
-        if (shockwaves[i].age >= shockwaveDuration) shockwaves.splice(i, 1);
-      }
-
-      const collision = enemies.findIndex((enemy) => overlaps(player, enemy));
-      if (collision !== -1 && invulnerable <= 0) {
-        if (!takeHit()) return;
-        if (enemies[collision].type !== 'boss') {
-          defeatWithChain(collision);
-        }
-      }
-      if (unspawned === 0 && enemies.length === 0) {
-        if (bossPending) spawnBoss();
-        else finishLevel();
-      }
-    }
-
-    const floor = document.createElement('canvas');
-    floor.width = width;
-    floor.height = height;
-    const floorCtx = floor.getContext('2d');
-    const glow = floorCtx.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2, width * 0.65);
-    glow.addColorStop(0, '#27363d');
-    glow.addColorStop(1, '#151e24');
-    floorCtx.fillStyle = glow;
-    floorCtx.fillRect(0, 0, width, height);
-    floorCtx.strokeStyle = '#384851';
-    floorCtx.beginPath();
-    for (let x = 20; x < width; x += 40) {
-      floorCtx.moveTo(x + 0.5, 0);
-      floorCtx.lineTo(x + 0.5, height);
-    }
-    for (let y = 20; y < height; y += 40) {
-      floorCtx.moveTo(0, y + 0.5);
-      floorCtx.lineTo(width, y + 0.5);
-    }
-    floorCtx.stroke();
-    floorCtx.strokeStyle = '#72858d';
-    floorCtx.setLineDash([6, 8]);
-    floorCtx.strokeRect(16.5, 16.5, width - 33, height - 33);
-    floorCtx.setLineDash([]);
-    floorCtx.strokeStyle = '#52666e';
-    floorCtx.beginPath();
-    floorCtx.arc(width / 2, height / 2, 82, 0, Math.PI * 2);
-    floorCtx.stroke();
-
-    function drawPlayer() {
-      ctx.save();
-      ctx.translate(player.x, player.y);
-      ctx.rotate(player.angle);
-      if (invulnerable > 0) ctx.globalAlpha = 0.55 + 0.4 * Math.abs(Math.sin(invulnerable * 22));
-      ctx.shadowColor = mint;
-      ctx.shadowBlur = 12;
-      ctx.fillStyle = mint;
-      ctx.beginPath();
-      ctx.moveTo(22, 0);
-      ctx.lineTo(-11, 13);
-      ctx.lineTo(-6, 0);
-      ctx.lineTo(-11, -13);
-      ctx.closePath();
-      ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = '#266550';
-      ctx.fillRect(0, -2, 8, 4);
-      ctx.restore();
-    }
-
-    function drawEnemy(enemy) {
-      ctx.save();
-      ctx.translate(enemy.x, enemy.y);
-      ctx.rotate(enemy.angle);
-      ctx.scale(enemy.radius / 14, enemy.radius / 14);
-      ctx.fillStyle = '#232832';
-      ctx.strokeStyle = enemy.color;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(14, 0);
-      ctx.lineTo(5, enemy.type === 'flanker' ? 16 : 12);
-      ctx.lineTo(-9, 10);
-      ctx.lineTo(-13, 0);
-      ctx.lineTo(-9, -10);
-      ctx.lineTo(5, enemy.type === 'flanker' ? -16 : -12);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = enemy.color;
-      if (enemy.type === 'armored') {
-        for (let i = 0; i < enemy.health; i++) ctx.fillRect(-6 + i * 5, -2, 3, 4);
-      } else {
-        ctx.fillRect(1, -3, 6, 6);
-      }
-      ctx.restore();
-      if (enemy.type === 'boss') drawBossShield(enemy);
-    }
-
-    function drawBossShield(enemy) {
-      const { x, y, radius } = enemy;
-      const rotating = enemy.shieldMode === 'rotating';
-      const open = rotating || enemy.vulnerableTime > 0;
-      const openAngle = rotating ? enemy.shieldAngle : enemy.angle;
-      const opening = open ? bossOpening : 0;
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = bossColor;
-      ctx.beginPath();
-      ctx.arc(x, y, radius + 3, openAngle + opening, openAngle + 2 * Math.PI - opening);
-      ctx.stroke();
-      if (open) {
-        ctx.lineWidth = rotating ? 2 : 4;
-        ctx.strokeStyle = mint;
-        ctx.setLineDash([5, 6]);
-        ctx.beginPath();
-        ctx.arc(x, y, radius + 3, openAngle - opening, openAngle + opening);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-      ctx.fillStyle = '#292036';
-      ctx.fillRect(x - radius, y - radius - 16, radius * 2, 6);
-      ctx.fillStyle = bossColor;
-      ctx.fillRect(x - radius, y - radius - 16, radius * 2 * enemy.health / enemy.maxHealth, 6);
-      if (!rotating && open) {
-        ctx.fillStyle = mint;
-        ctx.fillRect(x - radius, y - radius - 7, radius * 2 * enemy.vulnerableTime / bossVulnerability, 3);
-      }
-    }
-
-    function draw() {
-      ctx.drawImage(floor, 0, 0);
-      ctx.lineWidth = 2;
-      for (const wall of cover) {
-        ctx.fillStyle = '#303d49';
-        ctx.strokeStyle = '#9bafbf';
-        ctx.fillRect(wall.x, wall.y, wall.width, wall.height);
-        ctx.strokeRect(wall.x, wall.y, wall.width, wall.height);
-        ctx.strokeStyle = '#657983';
-        ctx.strokeRect(wall.x + 7, wall.y + 7, wall.width - 14, wall.height - 14);
-      }
-      ctx.save();
-      ctx.strokeStyle = attackColor;
-      ctx.setLineDash([10, 7]);
-      for (const enemy of enemies) {
-        if (!(enemy.windup > 0)) continue;
-        ctx.globalAlpha = 1 - 0.55 * enemy.windup / shooterWindup;
-        ctx.beginPath();
-        const volley = enemy.type === 'boss' ? bossVolley : [0];
-        for (const offset of volley) {
-          const angle = enemy.angle + offset;
-          const rayX = Math.cos(angle) * width * 2;
-          const rayY = Math.sin(angle) * width * 2;
-          const extent = Math.min(1, coverIntersection(enemy.x, enemy.y, rayX, rayY, 5));
-          ctx.moveTo(enemy.x, enemy.y);
-          ctx.lineTo(enemy.x + rayX * extent, enemy.y + rayY * extent);
-        }
-        ctx.stroke();
-      }
-      ctx.restore();
-      ctx.fillStyle = attackColor;
-      for (const shot of enemyShots) {
-        ctx.beginPath();
-        ctx.arc(shot.x, shot.y, shot.radius, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      for (const enemy of enemies) drawEnemy(enemy);
-      drawPlayer();
-      ctx.strokeStyle = mint;
-      ctx.lineWidth = build ? build.bulletRadius : 3;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      for (const bullet of bullets) {
-        ctx.moveTo(bullet.x - bullet.vx * 0.018, bullet.y - bullet.vy * 0.018);
-        ctx.lineTo(bullet.x, bullet.y);
-      }
-      ctx.stroke();
-      ctx.strokeStyle = coral;
-      ctx.lineWidth = 2;
-      for (const wave of shockwaves) {
-        if (wave.age < 0) continue;
-        const progress = wave.age / shockwaveDuration;
-        ctx.globalAlpha = 1 - progress;
-        ctx.beginPath();
-        ctx.arc(wave.x, wave.y, build.blast * progress, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = coral;
-      for (const particle of particles) {
-        ctx.globalAlpha = Math.min(1, particle.life * 4);
-        ctx.fillRect(particle.x, particle.y, 3, 3);
-      }
-      ctx.globalAlpha = 1;
-    }
-
     function frame(now) {
       // Small simulation steps keep collision checks reliable when frames are slow.
-      let remaining = Math.min((now - previousFrame) / 1000, 0.05);
+      const elapsed = Math.min((now - previousFrame) / 1000, 0.05);
+      let remaining = elapsed;
       previousFrame = now;
-      while (playing && !interrupt.open && remaining > 0) {
+      const paused = interrupt.open || settingsDialog.open || hangarDialog.open;
+      updateMusic(playing && !paused);
+      if (!playing && !paused) ageEffects(remaining);
+      if (!effectsActive()) hitStop = 0;
+      if (playing && !paused && hitStop > 0) {
+        const frozen = Math.min(remaining, hitStop);
+        hitStop -= frozen;
+        remaining -= frozen;
+      }
+      while (playing && !paused && hitStop <= 0 && remaining > 0) {
         const step = Math.min(remaining, 1 / 120);
         update(step);
         remaining -= step;
       }
+      if (!paused) shakeTime = Math.max(0, shakeTime - elapsed);
       draw();
       requestAnimationFrame(frame);
     }
 
+    copyResultButton.addEventListener('click', copyDailyResult);
+    rerollButton.addEventListener('click', rerollRewards);
+    resizeArena();
+    loadGameArt();
+    syncFullscreenButton();
+    updateMenu();
     showScores();
     requestAnimationFrame(frame);
   </script>

@@ -7,36 +7,49 @@ const vm = require('vm');
 
 const gamePath = path.join(__dirname, '..', 'index.html');
 const html = fs.readFileSync(gamePath, 'utf8');
-const inlineScript = html.match(/<script>([\s\S]*?)<\/script>/);
-assert(inlineScript, 'В index.html не найден игровой скрипт');
-const gameScript = new vm.Script(inlineScript[1], { filename: gamePath });
+const gameScripts = Array.from(html.matchAll(/<script(?: src="([^"]+)")?>([\s\S]*?)<\/script>/g), ([, src, code]) => {
+  const filename = src ? path.join(path.dirname(gamePath), src) : gamePath;
+  return new vm.Script(src ? fs.readFileSync(filename, 'utf8') : code, { filename });
+});
+assert(gameScripts.length, 'В index.html не найдены игровые скрипты');
 
 const noop = () => {};
-const drawing = new Proxy({ createRadialGradient: () => ({ addColorStop: noop }) }, {
+const gradient = () => ({ addColorStop: noop });
+const drawing = new Proxy({ createRadialGradient: gradient, createLinearGradient: gradient }, {
   get: (context, property) => context[property] ?? noop
 });
 
 function createElement() {
+  const children = [];
+  const listeners = new Map();
   return {
     width: 1440,
     height: 810,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 1440, height: 810 }),
     getContext: () => drawing,
-    addEventListener: noop,
-    replaceChildren: noop,
-    classList: { add: noop, remove: noop }
+    children,
+    get firstElementChild() { return children[0]; },
+    addEventListener: (type, listener) => listeners.set(type, listener),
+    click: () => listeners.get('click')?.(),
+    append: (...nodes) => children.push(...nodes),
+    replaceChildren: () => { children.length = 0; },
+    focus: noop,
+    setAttribute: noop,
+    classList: { add: noop, remove: noop, toggle: noop }
   };
 }
 
 function runScenario(fps, setup, outcome) {
   let nextFrame;
+  const saves = new Map();
   const context = vm.createContext({
     document: { querySelector: createElement, createElement, addEventListener: noop },
     window: { addEventListener: noop },
-    localStorage: { getItem: () => null, setItem: noop },
+    localStorage: { getItem: (key) => saves.get(key) ?? null, setItem: (key, value) => saves.set(key, String(value)) },
     performance: { now: () => 0 },
     requestAnimationFrame: (callback) => { nextFrame = callback; }
   });
-  gameScript.runInContext(context);
+  for (const script of gameScripts) script.runInContext(context);
   vm.runInContext(`
     startRound();
     player.x = 800;
@@ -99,3 +112,947 @@ const results = [60, 120, 240].map((fps) => ({
 console.table(results.map(({ fps, checks }) => ({ 'Кадров/с': fps, ...checks })));
 assert(results.every(({ checks }) => Object.values(checks).every(Boolean)),
   'Проверки касательных попаданий должны пройти при 60, 120 и 240 кадрах/с');
+
+function checkMechanic(name, script) {
+  assert(runScenario(120, `const passed = (() => { ${script} })();`, 'passed'), name);
+  console.log(`✓ ${name}`);
+}
+
+checkMechanic('Отрезок пересекает ближайшее укрытие с учётом радиуса', `
+  cover = [{ x: 100, y: 200, width: 20, height: 20 }, { x: 60, y: 200, width: 20, height: 20 }];
+  return coverIntersection(0, 195, 120, 0) === Infinity
+    && coverIntersection(0, 195, 120, 0, 5) === 55 / 120
+    && coverIntersection(120, 210, 0, 0) === 0;
+`);
+
+checkMechanic('Пересечение снаряда учитывает касание и предел отрезка', `
+  const shot = { x: 0, y: 4, radius: 1 };
+  const target = { radius: 3 };
+  return projectileIntersection(shot, target, 8, 0, 16, 0) === 0.5
+    && projectileIntersection(shot, target, 8, 0, 7, 0) === Infinity
+    && projectileIntersection(shot, target, 0, 0, 0, 0) === 0;
+`);
+
+checkMechanic('Контакт с краем арены учитывает радиус, направление и попадание в угол', `
+  const shot = { x: 13, y: 13, radius: 3 };
+  const side = arenaContact(shot, -20, 0);
+  const corner = arenaContact(shot, -20, -20);
+  const boundary = { x: width - 3, y: 250, radius: 3 };
+  return side.time === 0.5 && side.reflectX && !side.reflectY
+    && corner.time === 0.5 && corner.reflectX && corner.reflectY
+    && arenaContact(shot, 0, 0) === null && arenaContact(shot, -9, 0) === null
+    && arenaContact(boundary, 2, 0).time === 0 && arenaContact(boundary, -2, 0) === null;
+`);
+
+checkMechanic('Рывок защищает от контакта и останавливается у укрытия', `
+  player.x = 530;
+  player.y = 250;
+  keys.add('KeyD');
+  enemies.push({ x: 555, y: 250, radius: 10, health: 1, speed: 0 });
+  startDash();
+  for (let i = 0; i < 20; i++) update(1 / 120);
+  const end = player.x;
+  startDash();
+  return playing && shield === 1 && end > 570 && end + player.radius < 594 && dashTime === 0;
+`);
+
+checkMechanic('Выживание завершается по таймеру даже при живых врагах', `
+  level = 2;
+  startLevel();
+  nextSpawn = 0;
+  update(1 / 120);
+  objectiveTime = objectiveDuration - 0.001;
+  update(1 / 120);
+  return enemies.length > 0 && !playing && choices.children.length === 3 && remainingDisplay.textContent === '0 с';
+`);
+
+checkMechanic('Захват идёт только в зоне и сохраняет прогресс при выходе', `
+  level = 3;
+  startLevel();
+  nextSpawn = 99;
+  update(1 / 120);
+  if (objectiveTime !== 0) return false;
+  player.y = capturePoint.y;
+  update(1 / 120);
+  const progress = objectiveTime;
+  player.y += capturePoint.radius + 20;
+  update(1 / 120);
+  if (progress === 0 || objectiveTime !== progress) return false;
+  player.y = capturePoint.y;
+  objectiveTime = objectiveDuration - 0.001;
+  update(1 / 120);
+  return !playing && remainingDisplay.textContent === '100%';
+`);
+
+checkMechanic('Мина срабатывает после двух секунд', `
+  cover = [];
+  armMine({ x: player.x, y: player.y, cooldown: 0 }, 1 / 120);
+  for (let i = 0; i < 239; i++) updateHazards(1 / 120, false);
+  if (mines.length !== 1 || shield !== 1) return false;
+  updateHazards(1 / 120, false);
+  updateHazards(1 / 120, false);
+  return mines.length === 0 && shield === 0;
+`);
+
+checkMechanic('Луч показывает направление, упирается в укрытие и бьёт в открытом проходе', `
+  const enemy = { type: 'laser', x: 500, y: 250, angle: 0, cooldown: 0, windup: 0, speed: 0, radius: 19 };
+  player.x = 800;
+  updateShooter(enemy, 300, 0, 1 / 120);
+  if (enemy.windup > 0) return false;
+  enemy.windup = 0.001;
+  updateShooter(enemy, 300, 0, 1 / 120);
+  updateHazards(1 / 120, false);
+  if (shield !== 1 || beams[0].x + beams[0].dx >= 594) return false;
+  cover = [];
+  updateShooter(enemy, 300, 0, 3);
+  if (enemy.windup !== laserWindup) return false;
+  updateShooter(enemy, 0, 300, laserWindup);
+  updateHazards(1 / 120, false);
+  return shield === 0 && beams[1].dy === 0;
+`);
+
+checkMechanic('Босс меняет залп и вызывает подкрепление, победа даёт сменить оружие', `
+  level = 5;
+  startLevel();
+  nextSpawn = 99;
+  unspawned = 0;
+  update(1 / 120);
+  const boss = enemies[0];
+  boss.health = boss.maxHealth / 2;
+  update(1 / 120);
+  if (!boss.enraged || enemies.length !== 3 || volleyOffsets(boss).length !== 5) return false;
+  while (enemies.length) defeatWithChain(0);
+  if (hitStop !== 0.1) return false;
+  update(1 / 120);
+  if (!playing) return false;
+  hitStop = 0;
+  update(1 / 120);
+  if (playing || choices.children.length !== 3) return false;
+  const weapon = choices.firstElementChild.children[0].textContent;
+  choices.firstElementChild.click();
+  if (playing || choices.children.length < 2) return false;
+  choices.firstElementChild.click();
+  return playing && level === 6 && build.weapon !== 'pulse' && weapons[build.weapon].name === weapon;
+`);
+
+checkMechanic('Оружие меняет дальность, пробитие и наведение', `
+  cover = [];
+  build.weapon = 'shotgun';
+  fire();
+  if (bullets.length !== 5 || bullets.some((bullet) => bullet.range !== 300)) return false;
+  bullets.length = 0;
+  build.weapon = 'rail';
+  launchBullet(0);
+  if (bullets[0].hitsLeft !== 3 || bullets[0].damage !== 2) return false;
+  bullets.length = 0;
+  build.weapon = 'homing';
+  launchBullet(0);
+  enemies.push({ x: player.x + 100, y: player.y + 100 });
+  steerRocket(bullets[0], 1 / 120);
+  return bullets[0].vy > 0 && Math.abs(Math.hypot(bullets[0].vx, bullets[0].vy) - bullets[0].speed) < 0.001;
+`);
+
+checkMechanic('Статусы продлеваются без сброса тика и действуют до конца таймера', `
+  const enemy = { health: 9, x: 100, y: 120 };
+  applyStatus(enemy, 'burn', 1.1);
+  applyStatus(enemy, 'poison', 0.7);
+  applyStatus(enemy, 'slow', 0.8);
+  applyStatus(enemy, 'stun', 0.25);
+  if (updateStatuses(enemy, 0.25) !== 0 || enemy.health !== 9) return false;
+  applyStatus(enemy, 'burn', 1.1);
+  if (updateStatuses(enemy, 0.45) !== 0.55 || enemy.health !== 7) return false;
+  updateStatuses(enemy, 0.65);
+  return enemy.health === 6 && Object.keys(enemy.statuses).length === 0;
+`);
+
+checkMechanic('Рикошет потребляет заряд и разворачивает снаряд от стены', `
+  cover = [{ x: 860, y: 200, width: 20, height: 100 }];
+  build.bounces = 1;
+  const bullet = launchBullet(0);
+  for (let i = 0; i < 10; i++) update(1 / 120);
+  return bullets.includes(bullet) && bullet.bounces === 0 && bullet.vx < 0 && bullet.x < 857;
+`);
+
+checkMechanic('Пул переиспользует снаряд и очищает попадания и след', `
+  const first = launchBullet(0);
+  first.hitEnemies.add({});
+  first.trailCount = 8;
+  startLevel();
+  const second = launchBullet(1);
+  return first === second && second.hitEnemies.size === 0 && second.trailCount === 0 && second.angle === 1;
+`);
+
+checkMechanic('Выбор маршрута на 30 волнах даёт три разных варианта вне последних четырёх секторов', `
+  const random = seededRandom('map-rotation');
+  const history = [arenaLayouts[0]];
+  for (let i = 0; i < 30; i++) {
+    const choices = sectorChoices(history, random);
+    if (new Set(choices).size !== 3 || choices.some((map) => history.slice(-4).includes(map))) return false;
+    history.push(choices[0]);
+  }
+  return true;
+`);
+
+checkMechanic('Склад сохраняет проходимость и воспроизводит укрытия по seed', `
+  const map = arenaLayouts.find((layout) => layout.procedural);
+  let generated = false;
+  for (let i = 0; i < 24; i++) {
+    const state = prepareSector(map, seededRandom(i));
+    if (!isSectorConnected(state.walls, map.spawnPoints.player)) return false;
+    generated ||= state.walls.length > map.cover.length;
+    const second = prepareSector(map, seededRandom(i));
+    if (JSON.stringify(state.walls) !== JSON.stringify(second.walls)) return false;
+  }
+  const closed = [
+    { x: 310, y: 300, width: 230, height: 30 }, { x: 310, y: 490, width: 230, height: 30 },
+    { x: 310, y: 330, width: 30, height: 160 }, { x: 510, y: 330, width: 30, height: 160 }
+  ];
+  return generated && !isSectorConnected(closed, map.spawnPoints.player);
+`);
+
+checkMechanic('Реактор переключает цель, а бочка и укрытия реагируют на попадание', `
+  const reactor = arenaLayouts.find((layout) => layout.objective === 'capture');
+  startLevel(reactor);
+  if (wave.objective !== 'capture') return false;
+  waveTime = 3.2;
+  updateSector(1 / 120, false);
+  if (!cover.includes(sectorState.door)) return false;
+  waveTime = 5.4;
+  updateSector(1 / 120, false);
+  if (cover.includes(sectorState.door)) return false;
+  const storage = arenaLayouts.find((layout) => layout.procedural);
+  startLevel(storage);
+  nextSpawn = 99;
+  const barrel = sectorState.hazards[0];
+  const wall = cover[0];
+  cover = [wall];
+  build.damage = 6;
+  player.x = 275;
+  player.y = 340;
+  launchBullet(0);
+  for (let i = 0; i < 22; i++) update(1 / 120);
+  if (cover.includes(wall)) return false;
+  player.x = barrel.x - 100;
+  player.y = barrel.y;
+  launchBullet(0);
+  for (let i = 0; i < 22; i++) update(1 / 120);
+  return barrel.detonated && storage.cover[0].health === 6;
+`);
+
+checkMechanic('Ежедневный забег повторяет спавн, а режим на время завершает игру и начисляет кредиты один раз', `
+  modeSelect.value = 'daily';
+  startRound();
+  spawnEnemy();
+  const first = JSON.stringify(enemies[0]);
+  settings.effects = false;
+  startRound();
+  spawnEnemy();
+  if (JSON.stringify(enemies[0]) !== first) return false;
+  modeSelect.value = 'timed';
+  startRound();
+  score = 15;
+  const previous = hangar.credits;
+  runClock = 300 - 0.001;
+  update(1 / 120);
+  endRound(true);
+  if (playing || hangar.credits !== previous + 3 || hangar.achievements.includes('timed')) return false;
+  startRound();
+  for (; level <= timedAchievementWaves; level++) finishLevel();
+  score = 15;
+  runClock = 300 - 0.001;
+  const before = hangar.credits;
+  update(1 / 120);
+  endRound(true);
+  return !playing && hangar.credits === before + 6 + achievementCredits.timed && hangar.achievements.includes('timed');
+`);
+
+checkMechanic('Крайняя защитная сборка ограничена 12 зарядами и теряет щит при повторных ударах', `
+  for (const upgrade of [...upgrades, ...rareUpgrades]) {
+    if (defensiveStats.has(upgrade.stat) && Number.isFinite(upgrade.limit)) {
+      for (let i = 0; i < upgrade.limit; i++) upgrade.apply(build);
+    }
+  }
+  shield = 100;
+  startLevel();
+  if (shield !== 12 || build.dashCooldown <= dashDuration) return false;
+  for (let i = 0; i < 12; i++) if (!takeHit()) return false;
+  return !takeHit() && !playing;
+`);
+
+checkMechanic('После 16-й волны растут число целей, темп спавна и броня без чрезмерного разгона дронов', `
+  const sample = (waveLevel) => {
+    level = waveLevel;
+    startLevel(arenaLayouts[0]);
+    sectorCondition = null;
+    const armored = enterDrone('armored', 0, 0.5, 1, () => 0.99);
+    const standard = enterDrone('standard', 0, 0.5, 1, () => 0.99);
+    const scout = enterDrone('scout', 0, 0.5, 1, () => 0.99);
+    stepSpawns(1);
+    return { interval: nextSpawn, armored, standard, scout };
+  };
+  const mid = sample(16);
+  const late = sample(26);
+  if (waveSize(16) !== 108 || waveSize(200) <= waveSize(26) || waveSize(26) <= 108 ||
+      late.interval >= mid.interval || late.armored.health <= mid.armored.health ||
+      late.standard.speed >= ships.heavy.speed || late.scout.speed >= ships.scout.speed) return false;
+  level = 26;
+  build.slow = 0;
+  startLevel(arenaLayouts[0]);
+  invulnerable = 100;
+  const expected = unspawned;
+  for (let i = 0; i < 6000 && unspawned > 0 && playing; i++) update(1 / 120);
+  return playing && expected > 108 && spawned === expected && unspawned === 0;
+`);
+
+checkMechanic('Сборка максимальной скорострельности сохраняет интервалы, а дробовик и рельсотрон имеют разные роли', `
+  for (const upgrade of [...upgrades, ...rareUpgrades].filter(({ stat }) => stat === 'cooldown')) {
+    for (let i = 0; i < upgrade.limit; i++) upgrade.apply(build);
+  }
+  const interval = fireInterval(build);
+  upgrades.find(({ stat }) => stat === 'fanShots').apply(build);
+  const shotgun = weapons.shotgun;
+  const rail = weapons.rail;
+  build.weapon = 'shotgun';
+  const closeDamage = shotgun.damage(build) * shotgun.fanSize(build) / fireInterval(build);
+  build.weapon = 'rail';
+  const railDamage = rail.damage(build) * rail.fanSize(build) / fireInterval(build);
+  const floors = Object.keys(weapons).every((weapon) =>
+    fireInterval({ ...build, weapon, cooldown: 0.001 }) === (weapon === 'beam' ? 0.08 : 0.05));
+  return interval === 0.05 && floors && closeDamage > railDamage
+    && rail.targets(build) > shotgun.targets(build) && rail.launch(build, player, 0).range > shotgun.launch(build, player, 0).range;
+`);
+
+checkMechanic('Три новых босса используют призыв, лазерные сектора и турели', `
+  cover = [];
+  level = 10;
+  spawnBoss();
+  let boss = enemies[0];
+  boss.summonTimer = 0;
+  updateBoss(boss, 250, 0, 1 / 120);
+  if (enemies.length !== 3 || boss.variant !== bossVariants[1]) return false;
+  enemies.length = 0;
+  level = 15;
+  spawnBoss();
+  boss = enemies[0];
+  boss.windup = 0.001;
+  updateShooter(boss, 250, 0, 1 / 120);
+  if (beams.length !== 3) return false;
+  enemies.length = 0;
+  level = 20;
+  spawnBoss();
+  boss = enemies[0];
+  boss.health = boss.maxHealth / 2;
+  updateBoss(boss, 250, 0, 1 / 120);
+  return boss.enraged && sectorState.hazards.filter(({ type }) => type === 'turret').length === 2;
+`);
+
+checkMechanic('Дуговая пушка с максимальными улучшениями не запирает обычного дрона и боссов в оглушении', `
+  build.weapon = 'arc';
+  for (const upgrade of [...upgrades, ...rareUpgrades]) {
+    if (upgrade.stat !== 'cooldown' && upgrade.stat !== 'statusDuration') continue;
+    for (let rank = 0; rank < upgrade.limit; rank++) upgrade.apply(build);
+  }
+  cover = [];
+  player.x = 800;
+  player.y = 405;
+  const dt = 1 / 120;
+  const interval = fireInterval(build);
+  if (interval > 0.17) return false;
+  const simulate = (enemy) => {
+    enemy.x = 500;
+    enemy.y = 405;
+    enemy.speed = 70;
+    enemies.splice(0, enemies.length, enemy);
+    let remaining = 0;
+    let mobile = 0;
+    let window = false;
+    for (let i = 0; i < 540; i++) {
+      remaining -= dt;
+      if (remaining <= 0) {
+        applyStatus(enemy, 'stun', 0.55 * build.statusDuration);
+        remaining += interval;
+      }
+      stepEnemies(dt);
+      if (!enemy.statuses?.stun) mobile += dt;
+      if (enemy.vulnerableTime > 0 &&
+          !bossShieldBlocks(enemy, Math.cos(enemy.angle), Math.sin(enemy.angle), 0)) window = true;
+    }
+    return { mobile, window };
+  };
+  const drone = { type: 'standard', health: 25, radius: 14 };
+  if (simulate(drone).mobile < 0.9 || drone.x < 530) return false;
+  level = 5;
+  spawnBoss();
+  const rotating = enemies.at(-1);
+  if (simulate(rotating).mobile < 2 || rotating.shieldAngle < 1) return false;
+  level = 10;
+  spawnBoss();
+  const volley = enemies.at(-1);
+  return simulate(volley).window;
+`);
+
+checkMechanic('Огненный след поджигает цель, тик учитывает длительность статуса, стена блокирует поджог', `
+  build.statusDuration = 1.35 ** 2;
+  build.fireTrail = true;
+  cover = [];
+  launchBullet(0);
+  for (let i = 0; i < 12; i++) stepBullets(1 / 120);
+  const patch = firePatches[0];
+  if (!patch) return false;
+  const angled = launchBullet(Math.PI / 3);
+  for (let i = 0; i < 12; i++) stepBullets(1 / 120);
+  if (!bullets.includes(angled) || Math.abs(firePatches.at(-1).angle - Math.PI / 3) > 1e-8) return false;
+  const target = { x: patch.x + 18, y: patch.y, radius: 10, health: 10 };
+  enemies.push(target);
+  cover = [{ x: patch.x + 7, y: patch.y - 20, width: 4, height: 40 }];
+  updateFirePatches(0.01);
+  if (target.statuses?.burn) return false;
+  cover = [];
+  updateFirePatches(0.01);
+  target.x += 60;
+  updateStatuses(target, 1.7);
+  return target.health === 7 && target.statuses.burn.remaining > 0;
+`);
+
+checkMechanic('Граф маршрутов используется повторно и сбрасывается при двери и разрушении стены', `
+  startLevel(arenaLayouts.find((map) => map.door));
+  const graph = coverVisibilityGraph(14);
+  if (graph !== coverVisibilityGraph(14) || graph === coverVisibilityGraph(16)) return false;
+  waveTime = 3.2;
+  updateSector(1 / 120, false);
+  const closed = coverVisibilityGraph(14);
+  if (closed === graph || closed.length <= graph.length) return false;
+  waveTime = 5.4;
+  updateSector(1 / 120, false);
+  if (coverVisibilityGraph(14).length !== graph.length) return false;
+  const wall = { x: 900, y: 200, width: 20, height: 100, health: 1 };
+  cover = [wall];
+  const before = coverVisibilityGraph(14);
+  const path = findCoverWaypoint(800, 250, 1000, 250, 14);
+  if (!path || coverIntersection(800, 250, path.x - 800, path.y - 250, 14) !== Infinity) return false;
+  hitSectorObject({ x: 800, y: 250, radius: 3, damage: 1 }, 97 / 200, 200, 0);
+  return before.length === 4 && coverVisibilityGraph(14).length === 0;
+`);
+
+checkMechanic('Действия врагов и расход RNG в одной волне не меняют ежедневные награды и спавн следующей', `
+  modeSelect.value = 'daily';
+  const snapshot = (extraActions) => {
+    startRound();
+    level = 4;
+    startLevel();
+    if (extraActions) {
+      for (let i = 0; i < 20; i++) {
+        spawnEnemy();
+        enterDrone('scout', i % 4, behaviorRandom(), 1);
+      }
+    }
+    finishLevel();
+    const rewards = choices.children.map((button) => button.children[0].textContent);
+    choices.firstElementChild.click();
+    const routes = choices.children.map((button) => button.children[0].textContent);
+    choices.firstElementChild.click();
+    if (extraActions) {
+      for (let i = 0; i < 9; i++) enterDrone('scout', i % 4, behaviorRandom(), 1);
+    }
+    spawnEnemy();
+    const { type, x, y, speed } = enemies.at(-1);
+    return JSON.stringify({ rewards, routes, type, x, y, speed, walls: cover });
+  };
+  return snapshot(false) === snapshot(true)
+    && dailyRunSeed(new Date('2026-12-10T23:59:59Z')) !== dailyRunSeed(new Date('2026-12-11T00:00:00Z'));
+`);
+
+checkMechanic('Ангар восстанавливает корабль и приоритет орудия для награды за босса', `
+  writeSave('sector-09-hangar', { ships: ['heavy'], weapons: ['beam'], activeShip: 'heavy', activeWeapon: 'beam' });
+  const unlocked = loadHangar();
+  writeSave('sector-09-hangar', { activeShip: 'heavy', activeWeapon: 'beam' });
+  const locked = loadHangar();
+  if (unlocked.activeShip !== 'heavy' || unlocked.activeWeapon !== 'beam' ||
+      locked.activeShip !== 'scout' || locked.activeWeapon !== '') return false;
+  Object.assign(hangar, unlocked);
+  startRound();
+  if (shield !== 3 || build.weapon !== 'shotgun') return false;
+  hangar.activeShip = 'runner';
+  startRound();
+  if (shield !== 2 || build.weapon !== 'cryo') return false;
+  level = 5;
+  startLevel();
+  finishLevel();
+  if (choices.firstElementChild.firstElementChild.textContent !== weapons.beam.name) return false;
+  choices.firstElementChild.click();
+  if (build.weapon !== 'beam') return false;
+  const dailyRewards = () => {
+    modeSelect.value = 'daily';
+    startRound();
+    if (shield !== 1 || build.weapon !== 'pulse') throw new Error('Старт ежедневного забега изменился');
+    level = 5;
+    startLevel();
+    finishLevel();
+    return choices.children.map((button) => button.firstElementChild.textContent).join('|');
+  };
+  const daily = dailyRewards();
+  hangar.activeWeapon = '';
+  hangar.weapons.length = 0;
+  return daily === dailyRewards();
+`);
+
+checkMechanic('Луч блокируется стеной, перегревается и возобновляет огонь после охлаждения', `
+  build.weapon = 'beam';
+  build.cooldown = 0.02;
+  player.angle = 0;
+  cover = [{ x: 930, y: 210, width: 18, height: 84 }];
+  const target = { x: 976, y: 250, radius: 10, health: 100 };
+  enemies.push(target);
+  pointer.held = true;
+  for (let i = 0; i < 24; i++) stepWeapon(1 / 120);
+  if (target.health !== 100 || playerBeam.endX >= 930 || bullets.length) return false;
+  cover = [];
+  for (let i = 0; i < 280 && !playerBeam.overheated; i++) stepWeapon(1 / 120);
+  if (!playerBeam.overheated || target.health >= 100 || fireInterval(build) !== 0.08) return false;
+  const health = target.health;
+  for (let i = 0; i < 45; i++) stepWeapon(1 / 120);
+  if (playerBeam.visible || target.health !== health) return false;
+  for (let i = 0; i < 120; i++) stepWeapon(1 / 120);
+  return !playerBeam.overheated && playerBeam.visible && target.health < health;
+`);
+
+checkMechanic('Луч заканчивается на границе арены и пропускает входящего дрона', `
+  build.weapon = 'beam';
+  cover = [];
+  player.x = width - 120;
+  player.angle = 0;
+  const entering = { x: width - 40, y: player.y, radius: 12, health: 3, entryTimer: 0.1 };
+  const outside = { x: width + 15, y: player.y, radius: 10, health: 3 };
+  enemies.push(entering, outside);
+  traceBeam(true);
+  if (entering.health !== 3 || outside.health !== 3 || playerBeam.endX !== width) return false;
+  entering.entryTimer = 0;
+  traceBeam(true);
+  if (entering.health !== 2 || playerBeam.endX >= entering.x) return false;
+  player.x = width - 15;
+  traceBeam(false);
+  return playerBeam.x === width && playerBeam.endX === width;
+`);
+
+checkMechanic('Скорострельный луч быстрее перегревается после того же числа импульсов', `
+  build.weapon = 'beam';
+  cover = [];
+  const target = { x: 900, y: player.y, radius: 10, health: 100 };
+  enemies.push(target);
+  player.angle = 0;
+  function burst(cooldown) {
+    build.cooldown = cooldown;
+    target.health = 100;
+    resetPlayerBeam();
+    let frames = 0;
+    while (!playerBeam.overheated && frames < 600) {
+      stepBeam(1 / 120, true);
+      frames++;
+    }
+    return { frames, hits: 100 - target.health };
+  }
+  const standard = burst(0.14);
+  const rapid = burst(0.14 * 0.75);
+  return standard.hits === 14 && rapid.hits === standard.hits && rapid.frames < standard.frames;
+`);
+
+checkMechanic('Тепловой луч перегревает фронтальный щит дрона и добивает его в бою', `
+  build.weapon = 'beam';
+  cover = [];
+  pointer.x = player.x + 450;
+  pointer.y = player.y;
+  pointer.held = true;
+  const enemy = { type: 'barrier', x: player.x + 280, y: player.y, angle: Math.PI,
+    radius: droneTypes.barrier.radius, health: droneTypes.barrier.health, speed: droneTypes.barrier.speed };
+  enemies.push(enemy);
+  for (let frame = 0; frame < 38; frame++) update(1 / 120);
+  if (enemy.health !== 3 || !barrierBlocks(enemy, -10, 0) || barrierHeat(enemy) <= 0) return false;
+  for (let frame = 38; frame < 68; frame++) update(1 / 120);
+  if (enemy.health !== 3 || !barrierShieldDown(enemy)) return false;
+  for (let frame = 0; frame < 120 && enemies.includes(enemy); frame++) update(1 / 120);
+  return playing && enemy.health === 0 && !enemies.includes(enemy) && score === 1;
+`);
+
+checkMechanic('Щит дрона остывает между импульсами и восстанавливается после отключения', `
+  build.weapon = 'beam';
+  cover = [];
+  player.angle = 0;
+  const enemy = { type: 'barrier', x: player.x + 200, y: player.y, angle: Math.PI, radius: 19, health: 3 };
+  enemies.push(enemy);
+  for (let i = 0; i < 4; i++) {
+    traceBeam(true);
+    runClock += 1;
+  }
+  if (!barrierBlocks(enemy, -10, 0) || barrierHeat(enemy) !== 0 || enemy.health !== 3) return false;
+  for (let i = 0; i < 4; i++) {
+    traceBeam(true);
+    runClock += fireInterval(build);
+  }
+  if (barrierBlocks(enemy, -10, 0) || enemy.health !== 3) return false;
+  runClock += 1.9;
+  return barrierBlocks(enemy, -10, 0) && barrierHeat(enemy) === 0;
+`);
+
+checkMechanic('Непрерывный луч добивает босса с большим запасом здоровья через уязвимый сектор', `
+  build.weapon = 'beam';
+  cover = [];
+  player.angle = 0;
+  pointer.held = true;
+  const boss = { type: 'boss', x: player.x + 240, y: player.y, radius: 38, health: 42, maxHealth: 42,
+    shieldMode: 'rotating', shieldAngle: 0 };
+  enemies.push(boss);
+  for (let i = 0; i < 8; i++) traceBeam(true);
+  if (boss.health !== boss.maxHealth || barrierShieldDown(boss)) return false;
+  boss.shieldAngle = Math.PI;
+  for (let frame = 0; frame < 12 * 120 && enemies.includes(boss); frame++) stepWeapon(1 / 120);
+  return boss.health === 0 && !enemies.includes(boss) && score === 1 && hangar.achievements.includes('boss');
+`);
+
+checkMechanic('Пул наград учитывает текущее орудие и минимальный интервал луча', `
+  const excluded = ['Широкий веер', 'Веер', 'Тыловая пушка', 'Бортовые пушки',
+    'Реактивные заряды', 'Рикошет', 'Огненный след', 'Тяжёлый залп'];
+  const pool = [...upgrades, ...rareUpgrades];
+  const stats = { ...build, shield, weapon: 'beam' };
+  const excludedForBeam = pool.filter((upgrade) => excluded.includes(upgrade.name));
+  if (excludedForBeam.length !== excluded.length || excludedForBeam.some((upgrade) => improvesBuild(upgrade, stats))) return false;
+  if (excludedForBeam.some((upgrade) => !improvesBuild(upgrade, { ...stats, weapon: 'pulse' }))) return false;
+  const pierce = upgrades.find((upgrade) => upgrade.stat === 'pierce');
+  if (!improvesBuild(pierce, stats) || improvesBuild(pierce, { ...stats, weapon: 'grenade' })) return false;
+  const rapid = upgrades.find((upgrade) => upgrade.stat === 'cooldown');
+  if (!improvesBuild(rapid, stats) || improvesBuild(rapid, { ...stats, cooldown: 0.08 })) return false;
+  const duration = rareUpgrades.find((upgrade) => upgrade.stat === 'statusDuration');
+  if (improvesBuild(duration, { ...stats, fireTrail: true })
+      || !improvesBuild(duration, { ...stats, poison: true })
+      || !improvesBuild(duration, { ...stats, weapon: 'cryo' })) return false;
+  build.weapon = 'beam';
+  for (let i = 0; i < 40; i++) {
+    runSeed = 'reward-test-' + i;
+    choices.replaceChildren();
+    finishLevel();
+    const names = choices.children.map((button) => button.children[0].textContent);
+    if (names.length !== 3 || names.some((name) => excluded.includes(name))) return false;
+  }
+  return true;
+`);
+
+checkMechanic('Ускоритель можно снова взять после расходования бонуса на волну', `
+  const upgrade = upgrades.find((item) => item.stat === 'nextWaveSpeed');
+  if (!improvesBuild(upgrade, build)) return false;
+  upgrade.apply(build);
+  build.ranks.set(upgrade, 1);
+  if (improvesBuild(upgrade, build)) return false;
+  level++;
+  startLevel();
+  return build.waveSpeed === 1.3 && build.nextWaveSpeed === 1 && improvesBuild(upgrade, build);
+`);
+
+checkMechanic('Граната рикошетит, подрывается по таймеру или контакту, урон не проходит через стену', `
+  build.weapon = 'grenade';
+  cover = [{ x: 895, y: 200, width: 12, height: 100 }];
+  const grenade = launchBullet(0);
+  for (let i = 0; i < 30; i++) stepBullets(1 / 120);
+  if (!bullets.includes(grenade) || grenade.bounces !== 2 || grenade.vx >= 0) return false;
+  for (let i = 0; i < 81; i++) stepBullets(1 / 120);
+  if (bullets.length !== 0 || !shockwaves.some((wave) => wave.radius === 84)) return false;
+  const near = { x: 868, y: 250, startX: 868, startY: 250, radius: 12, health: 6 };
+  const blocked = { x: 920, y: 250, startX: 920, startY: 250, radius: 10, health: 6 };
+  const fringe = { x: 868, y: 317, radius: 10, health: 6 };
+  const outside = { x: 868, y: 351, radius: 10, health: 6 };
+  enemies.push(near, blocked, fringe, outside);
+  launchBullet(0);
+  for (let i = 0; i < 12; i++) stepBullets(1 / 120);
+  if (near.health !== 3 || blocked.health !== 6 || fringe.health !== 5 || outside.health !== 6 ||
+      bullets.length !== 0) return false;
+  cover = [];
+  player.x = width - 32;
+  player.y = 400;
+  const edge = launchBullet(0);
+  for (let i = 0; i < 6; i++) stepBullets(1 / 120);
+  return edge.bounces === 2 && edge.vx < 0;
+`);
+
+checkMechanic('Взрыв гранаты зажигает видимую бочку и разрушает укрытие без урона за ним', `
+  build.weapon = 'grenade';
+  const front = { x: 880, y: 235, width: 22, height: 35, health: 3 };
+  const back = { x: 920, y: 235, width: 22, height: 35, health: 6 };
+  const clear = { type: 'barrel', x: 860, y: 285, radius: 66 };
+  const blocked = { type: 'barrel', x: 927, y: 250, radius: 66 };
+  cover = [front, back];
+  sectorState.hazards = [clear, blocked];
+  const target = { x: 907, y: 250, radius: 6, health: 10 };
+  enemies.push(target);
+  const grenade = launchBullet(0);
+  grenade.x = 855;
+  detonateGrenade(grenade);
+  if (!clear.detonated || blocked.detonated || cover.includes(front) || back.health !== 6 || target.health !== 10) return false;
+  releaseBullet(bullets.pop());
+  cover = [];
+  const direct = { type: 'barrel', x: 865, y: 250, radius: 66 };
+  sectorState.hazards = [direct];
+  launchBullet(0);
+  for (let i = 0; i < 10; i++) stepBullets(1 / 120);
+  if (!direct.detonated || bullets.length !== 0 ||
+      shockwaves.filter((wave) => wave.radius === direct.radius && wave.x === direct.x).length !== 1) return false;
+  const wall = { x: 851, y: 235, width: 22, height: 35, health: 6 };
+  cover = [wall];
+  const lastBounce = launchBullet(0);
+  lastBounce.bounces = 0;
+  for (let i = 0; i < 10; i++) stepBullets(1 / 120);
+  return bullets.length === 0 && wall.health === 3;
+`);
+
+checkMechanic('Web Audio планирует ноты вперёд и сохраняет такт между неровными кадрами', `
+  const starts = [];
+  let stops = 0;
+  const parameter = { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} };
+  audio = {
+    state: 'running', currentTime: 10, destination: {},
+    createGain: () => ({ gain: parameter, connect() {} }),
+    createOscillator: () => ({
+      frequency: parameter, connect: (node) => node,
+      start: (time) => starts.push(time), stop: () => { stops++; }
+    })
+  };
+  updateMusic(true);
+  audio.currentTime = 10.317;
+  updateMusic(true);
+  audio.currentTime = 10.763;
+  updateMusic(true);
+  const seen = starts.length === 3 && Math.abs(starts[1] - starts[0] - 0.43) < 1e-8
+    && Math.abs(starts[2] - starts[1] - 0.43) < 1e-8;
+  updateMusic(false);
+  return seen && nextMusicNote === 0 && playingNotes.size === 0 && stops === 6;
+`);
+
+if (process.argv.includes('--balance')) {
+  const weaponsToCompare = ['pulse', 'beam', 'grenade'];
+  const builds = [
+    { name: 'Стартовая', upgrades: [] },
+    { name: 'Скорострельность ×2 + перегрузка', upgrades: ['Скорострельность', 'Скорострельность', 'Перегрузка орудий'] }
+  ];
+  console.table(weaponsToCompare.flatMap((weapon) => builds.map((preset) => {
+    const prepareBuild = `
+      build.weapon = ${JSON.stringify(weapon)};
+      for (const name of ${JSON.stringify(preset.upgrades)}) {
+        [...upgrades, ...rareUpgrades].find((item) => item.name === name).apply(build);
+      }
+    `;
+    const damagePerSecond = (spread) => runScenario(120, `
+      ${prepareBuild}
+      cover = [];
+      settings.effects = false;
+      player.angle = 0;
+      const targets = ${JSON.stringify(spread)}.map((offset) => {
+        const x = player.x + 140, y = player.y + offset;
+        return { x, y, startX: x, startY: y, radius: 12, health: 1000 };
+      });
+      enemies.push(...targets);
+      pointer.held = true;
+      for (let frame = 0; frame < 20 * 120; frame++) {
+        stepWeapon(1 / 120);
+        stepBullets(1 / 120);
+      }
+      const damage = targets.reduce((total, target) => total + 1000 - target.health, 0);
+      playing = false;
+    `, 'damage / 20');
+    const opening = runScenario(120, `
+      gameMode = 'daily';
+      runSeed = '2026-01-01';
+      ${prepareBuild}
+      startLevel();
+      nextSpawn = 0.4;
+      pointer.held = true;
+      for (let frame = 0; playing && frame < 35 * 120; frame++) {
+        const target = enemies.filter((enemy) => enemy.entryTimer <= 0 &&
+          coverIntersection(player.x, player.y, enemy.x - player.x, enemy.y - player.y, 3) === Infinity)
+          .sort((a, b) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y))[0];
+        if (target) Object.assign(pointer, { x: target.x, y: target.y });
+        pointer.held = Boolean(target);
+        update(1 / 120);
+      }
+      const opening = { kills: score, shield, seconds: Math.round(waveTime * 10) / 10 };
+      playing = false;
+    `, 'opening');
+    return {
+      Орудие: weapon, Сборка: preset.name,
+      'Урон/с по одной цели': damagePerSecond([0]),
+      'Урон/с по группе': damagePerSecond([-70, -35, 0, 35, 70]),
+      'Сбито в волне 1': opening.kills,
+      'Щит после волны 1': opening.shield,
+      'Длительность, с': opening.seconds
+    };
+  })));
+}
+
+checkMechanic('Защита, генераторы и гонка завершаются по своим условиям', `
+  const map = arenaLayouts[0];
+  level = 7;
+  startLevel(map);
+  if (mission.id !== 'defend' || !clearPoint(mission.target, cover, 25)) return false;
+  mission.target.health = 1;
+  enemies.push({ ...mission.target, type: 'scout', health: 1, entryTimer: 0 });
+  if (stepMission(1 / 120) || playing || !runEnded) return false;
+
+  startRound();
+  level = 8;
+  startLevel(map);
+  if (mission.id !== 'generators') return false;
+  const [first, second, third] = mission.generators;
+  damageCover(second, 20, second.x, second.y);
+  if (second.health !== 7 || mission.cleared !== 0) return false;
+  for (const target of [first, second, third]) damageCover(target, 20, target.x, target.y);
+  stepObjective(1 / 120, false);
+  if (playing || runEnded || mission.cleared !== 3 || cover.includes(third)) return false;
+
+  level = 9;
+  startLevel(map);
+  if (mission.id !== 'race') return false;
+  Object.assign(player, { x: mission.exit.x, y: mission.exit.y });
+  if (stepMission(1 / 120)) return false;
+  for (const crystal of mission.crystals) {
+    Object.assign(player, { x: crystal.x, y: crystal.y });
+    if (stepMission(1 / 120)) return false;
+  }
+  Object.assign(player, { x: mission.exit.x, y: mission.exit.y });
+  stepObjective(1 / 120, false);
+  return !playing && !runEnded && mission.collected === 4;
+`);
+
+checkMechanic('На поздней волне появляются элита и поддержка, а ежедневный состав повторяется', `
+  modeSelect.value = 'daily';
+  const snapshot = () => {
+    startRound();
+    level = 21;
+    startLevel(arenaLayouts[0]);
+    for (let i = 0; i < 80; i++) spawnEnemy();
+    return enemies.map(({ type, elite, radius, health }) => ({ type, elite, radius, health }));
+  };
+  const first = snapshot();
+  const second = snapshot();
+  return JSON.stringify(first) === JSON.stringify(second)
+    && first.some(({ type }) => type === 'healer' || type === 'linker')
+    && first.some(({ type, elite, radius, health }) => elite && radius > droneTypes[type].radius && health > droneTypes[type].health)
+    && sectorCondition.spawnRate < 1;
+`);
+
+checkMechanic('Рывок наносит урон один раз за пролёт, ЭМИ применяет параметры сборки', `
+  level = 6;
+  startLevel();
+  cover = [];
+  player.x = 700;
+  player.y = 420;
+  player.angle = 0;
+  Object.assign(build, { dashDamage: 2, dashBlast: true, empDamage: 2, empRadius: 280, empStun: 3, empRecharge: 10 });
+  const a = { x: 755, y: player.y, radius: 12, health: 20 };
+  const b = { x: 880, y: player.y + 48, radius: 12, health: 20 };
+  const c = { x: 1130, y: player.y, radius: 12, health: 20 };
+  enemies.push(a, b, c);
+  startDash();
+  for (let i = 0; i < 24; i++) stepPlayer(1 / 120);
+  if (a.health !== 18 || b.health !== 17 || c.health !== 20) return false;
+  useEmp();
+  return empCooldown === 10 && c.health === 18 && c.statuses.stun.remaining === 3;
+`);
+
+checkMechanic('Ангар даёт заряд и одно обновление, ежедневный забег сохраняет фиксированный старт', `
+  hangar.perks.push('shield', 'reroll');
+  startRound();
+  if (shield !== 2 || rerolls !== 1) return false;
+  finishLevel();
+  const first = choices.children.map((button) => button.firstElementChild.textContent);
+  rerollRewards();
+  const second = choices.children.map((button) => button.firstElementChild.textContent);
+  if (rerolls || !rerollButton.hidden || second.every((name) => first.includes(name))) return false;
+  modeSelect.value = 'daily';
+  startRound();
+  score = 11;
+  endRound();
+  return shield === 1 && rerolls === 0 && !copyResultButton.hidden
+    && resultText.includes(runSeed) && resultText.includes('11') && resultText.includes(weapons.pulse.name);
+`);
+
+checkMechanic('Комбо ускоряет рывок на пятом и десятом сбитом дроне и сбрасывается при уроне', `
+  const enemy = { x: 900, y: 250, radius: 10 };
+  dashCooldown = 1;
+  for (let i = 0; i < 4; i++) defeatEnemy(enemy);
+  if (dashCooldown !== 1) return false;
+  defeatEnemy(enemy);
+  if (dashCooldown !== 0.4) return false;
+  for (let i = 0; i < 5; i++) defeatEnemy(enemy);
+  return dashCooldown === 0 && hangar.achievements.includes('combo10') && takeHit() && combo === 0 && comboTime === 0;
+`);
+
+checkMechanic('Зеркальный щит отражает снаряд, а смертельная атака камикадзе завершает шаг', `
+  cover = [];
+  player.x = 700;
+  player.y = 420;
+  shield = 1;
+  build.reflect = true;
+  enemyShots.push({ x: 678, y: 420, vx: 800, vy: 0, radius: 4 });
+  stepEnemyShots(1 / 120, { startX: 700, startY: 420, dashing: false });
+  if (shield !== 1 || enemyShots.length || bullets.length !== 1 || bullets[0].vx >= 0) return false;
+  shield = 0;
+  const kamikaze = { x: 650, y: 420, type: 'kamikaze', radius: 12, speed: 210, health: 1, cooldown: 0 };
+  enemies.push(kamikaze);
+  return !stepEnemies(1 / 120) && runEnded && score === 0;
+`);
+
+checkMechanic('Новые цели размещаются на каждом доступном маршруте', `
+  modeSelect.value = 'daily';
+  startRound();
+  runSeed = 'objective-placement';
+  for (const map of arenaLayouts.filter((candidate) => !candidate.objective)) {
+    level = 7;
+    startLevel(map);
+    const reachable = (x, y) => coverIntersection(player.x, player.y, x - player.x, y - player.y, player.radius) === Infinity
+      || findCoverWaypoint(player.x, player.y, x, y, player.radius);
+    if (!Number.isFinite(mission.target.x) || !reachable(mission.target.x, mission.target.y)) {
+      throw new Error(map.label + ' defend');
+    }
+    level++;
+    startLevel(map);
+    if (mission.generators.length !== 3) throw new Error(map.label + ' generators');
+    for (const generator of mission.generators) {
+      const x = generator.x + 19;
+      const y = generator.y + 19;
+      const openSide = [[x - 42, y], [x + 42, y], [x, y - 42], [x, y + 42]].some(([px, py]) => reachable(px, py));
+      if (!openSide) throw new Error(map.label + ' generator ' + generator.generator);
+    }
+    level++;
+    startLevel(map);
+    if (mission.crystals.length !== 4 || ![...mission.crystals, mission.exit].every((point) =>
+      Number.isFinite(point.x) && clearPoint(point, cover, point.radius) && reachable(point.x, point.y))) {
+      throw new Error(map.label + ' race');
+    }
+  }
+  return true;
+`);
+
+checkMechanic('На тесной карте маршрут сокращается, а без точек остаётся базовая цель волны', `
+  const map = sector('Тест миссии', 'lab', 650, []);
+  const baseClearPoint = clearPoint;
+  let allowed = [130, 248, 366];
+  clearPoint = (point, walls, radius) => baseClearPoint(point, walls, radius) &&
+    (radius !== 50 || (point.y === 110 && allowed.includes(point.x)));
+  level = 9;
+  startLevel(map);
+  if (wave.objective !== 'race' || mission.crystals.length !== 2 ||
+      ![...mission.crystals, mission.exit].every(({ x, y }) => allowed.includes(x) && y === 110)) return false;
+  allowed = [130];
+  startLevel(map);
+  if (mission !== null || wave.objective !== wavePatterns[3].objective || unspawned !== waveSize(level)) return false;
+  allowed = [];
+  for (level = 7; level <= 9; level++) {
+    startLevel(map);
+    if (mission !== null || wave !== wavePatterns[(level - 1) % wavePatterns.length]) return false;
+  }
+  return true;
+`);
+
+checkMechanic('Старое сохранение один раз получает кредиты за прежние достижения', `
+  writeSave('sector-09-hangar', { credits: 5, achievements: ['boss', 'combo10', 'timed'] });
+  const first = loadHangar();
+  const second = loadHangar();
+  return first.credits === 5 + achievementCredits.boss + achievementCredits.combo10 + 6
+    && first.credits === second.credits && second.perks.length === 0;
+`);
