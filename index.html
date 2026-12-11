@@ -41,6 +41,7 @@
     h1, h2 { font-weight: 850; letter-spacing: -.055em; line-height: .96; }
     h1 { font-size: clamp(29px, 5vw, 52px); }
     h1 span { color: var(--mint); }
+    .wave-type { margin-top: 5px; color: var(--muted); font-size: 13px; }
 
     .stats { display: flex; gap: clamp(15px, 4vw, 40px); margin: 0; }
     .stats div { min-width: 3.2em; }
@@ -60,7 +61,29 @@
       box-shadow: 0 20px 70px #080d12a0;
     }
 
-    canvas { display: block; width: 100%; height: auto; cursor: crosshair; }
+    canvas { display: block; width: 100%; height: auto; cursor: crosshair; touch-action: none; }
+    .touch-stick {
+      position: absolute;
+      width: 72px;
+      height: 72px;
+      transform: translate(-50%, -50%);
+      border: 1px solid #a7f0d788;
+      border-radius: 50%;
+      background: #10151966;
+      pointer-events: none;
+    }
+    .touch-stick::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 24px;
+      height: 24px;
+      transform: translate(-50%, -50%) translate(var(--stick-x, 0px), var(--stick-y, 0px));
+      border: 1px solid var(--mint);
+      border-radius: 50%;
+      background: #a7f0d755;
+    }
 
     .overlay {
       position: absolute;
@@ -89,6 +112,21 @@
     }
     button:hover { background: #cef9eb; }
     button:focus-visible { outline: 2px solid white; outline-offset: 4px; }
+    dialog {
+      width: min(390px, calc(100% - 32px));
+      max-height: calc(100% - 32px);
+      padding: clamp(18px, 5vw, 36px);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #202c33;
+      color: inherit;
+      text-align: center;
+    }
+    dialog::backdrop { background: #101920b8; }
+    dialog h2 { font-size: clamp(24px, 6vw, 42px); }
+    .dialog-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+    .secondary { background: #33434b; color: #e6edf2; }
+    .secondary:hover { background: #435761; }
     .choices {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -110,14 +148,21 @@
     }
     .choices button:hover { background: #35534b; }
     .choices span { color: #b7d1c8; font-weight: 400; }
+    .choices .upgrade-preview { color: var(--mint); }
+    .choices .upgrade-cost { color: #ffad98; }
+    .upgrade-comparison { padding-top: 5px; border-top: 1px solid currentColor; }
+    .upgrade-preview strong { display: block; }
     .choices.rare button { border-color: #b4a1f2; background: #34284d; }
     .choices.rare button:hover { background: #493967; }
+    .upgrade-panel { align-items: safe center; }
+    .upgrade-panel .panel { width: min(100%, 630px); }
     .upgrade-panel h2 { font-size: clamp(18px, 4vw, 44px); }
     @media (max-width: 480px) {
       header { flex-wrap: wrap; gap: 8px; }
       .stats { gap: 12px; }
       .overlay { padding: 6px; }
-      .choices { gap: 4px; }
+      .choices { grid-template-columns: 1fr; }
+      .choices button { padding: 8px; font-size: 13px; }
     }
 
     footer {
@@ -127,6 +172,11 @@
       padding-top: 12px;
       color: var(--muted);
       font-size: 12px;
+    }
+    .touch-control { display: none; }
+    @media (pointer: coarse) {
+      footer > :not(.touch-control) { display: none; }
+      .touch-control { display: inline; }
     }
     kbd {
       display: inline-block;
@@ -142,7 +192,10 @@
 <body>
   <main>
     <header>
-      <h1>СЕКТОР <span>09</span></h1>
+      <div>
+        <h1>СЕКТОР <span>09</span></h1>
+        <p class="wave-type"><span id="wave-type">Первая волна</span> · <span id="arena-layout">Центральный проход</span></p>
+      </div>
       <dl class="stats">
         <div><dt>Уровень</dt><dd id="level">01</dd></div>
         <div><dt>Цели</dt><dd id="remaining">18</dd></div>
@@ -154,6 +207,8 @@
 
     <div class="arena">
       <canvas id="arena" width="1440" height="810" aria-label="Арена. Управление указано под игровым полем."></canvas>
+      <span class="touch-stick" id="move-stick" aria-hidden="true" hidden></span>
+      <span class="touch-stick" id="aim-stick" aria-hidden="true" hidden></span>
       <div class="overlay" id="overlay">
         <div class="panel">
           <h2 id="title">Отбей атаку</h2>
@@ -164,11 +219,25 @@
       </div>
     </div>
 
+    <dialog id="interrupt" aria-labelledby="interrupt-title">
+      <div class="panel">
+        <h2 id="interrupt-title">Пауза</h2>
+        <p id="restart-warning" hidden>Текущий забег будет сброшен.</p>
+        <div class="dialog-actions">
+          <button id="resume" type="button" autofocus>Продолжить</button>
+          <button id="restart" class="secondary" type="button" hidden>Начать заново</button>
+        </div>
+      </div>
+    </dialog>
+
     <footer aria-label="Управление">
       <span><kbd>WASD</kbd> / <kbd>↑←↓→</kbd> движение</span>
       <span><kbd>Мышь</kbd> прицел</span>
       <span><kbd>ЛКМ</kbd> огонь, можно удерживать</span>
+      <span><kbd>Esc</kbd> пауза</span>
       <span><kbd>R</kbd> заново</span>
+      <span class="touch-control">Слева потяни для движения</span>
+      <span class="touch-control">Справа потяни для прицеливания, удерживай для огня</span>
     </footer>
   </main>
 
@@ -182,11 +251,18 @@
     const scoreDisplay = document.querySelector('#score');
     const bestDisplay = document.querySelector('#best');
     const levelDisplay = document.querySelector('#level');
+    const waveTypeDisplay = document.querySelector('#wave-type');
+    const arenaLayoutDisplay = document.querySelector('#arena-layout');
     const remainingDisplay = document.querySelector('#remaining');
     const shieldDisplay = document.querySelector('#shield');
     const title = document.querySelector('#title');
     const message = document.querySelector('#message');
     const choices = document.querySelector('#choices');
+    const interrupt = document.querySelector('#interrupt');
+    const interruptTitle = document.querySelector('#interrupt-title');
+    const restartWarning = document.querySelector('#restart-warning');
+    const resumeButton = document.querySelector('#resume');
+    const restartButton = document.querySelector('#restart');
     const { width, height } = canvas;
     const mint = '#a7f0d7';
     const coral = '#ff9274';
@@ -195,6 +271,12 @@
       'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'
     ]);
     const pointer = { x: width / 2, y: height / 2 - 100, held: false };
+    const moveStick = { indicator: document.querySelector('#move-stick'), contact: null, x: 0, y: 0 };
+    const aimStick = { indicator: document.querySelector('#aim-stick'), contact: null, x: 0, y: 0 };
+    const touchSticks = [moveStick, aimStick];
+    const stickRadius = 36;
+    const stickDeadZone = 5;
+    let touchAimAngle = null;
     const player = { x: width / 2, y: height / 2, radius: 15, angle: -Math.PI / 2 };
     const bullets = [];
     const enemyShots = [];
@@ -202,16 +284,58 @@
     const particles = [];
     const shockwaves = [];
     const shockwaveDuration = 0.26;
-    const cover = [
-      { x: 410, y: 240, width: 76, height: 190 },
-      { x: 954, y: 380, width: 76, height: 190 }
+    const wallThickness = 24;
+    const arenaLayouts = [
+      {
+        label: 'Центральный проход',
+        spawnY: height / 2,
+        cover: [
+          { x: 594, y: 145, width: wallThickness, height: 225 },
+          { x: 822, y: 275, width: wallThickness, height: 95 },
+          { x: 594, y: 495, width: wallThickness, height: 95 },
+          { x: 822, y: 495, width: wallThickness, height: 170 }
+        ]
+      },
+      {
+        label: 'Открытый центр',
+        spawnY: height / 2,
+        cover: [
+          { x: 155, y: 145, width: 225, height: wallThickness },
+          { x: 1060, y: 145, width: 225, height: wallThickness },
+          { x: 155, y: 655, width: 225, height: wallThickness },
+          { x: 1060, y: 655, width: 225, height: wallThickness },
+          { x: 178, y: 280, width: wallThickness, height: 250 },
+          { x: 1238, y: 280, width: wallThickness, height: 250 }
+        ]
+      },
+      {
+        label: 'Периметр с проходами',
+        spawnY: height - 58,
+        cover: [
+          { x: 190, y: 128, width: 400, height: wallThickness },
+          { x: 850, y: 128, width: 400, height: wallThickness },
+          { x: 190, y: 658, width: 400, height: wallThickness },
+          { x: 850, y: 658, width: 400, height: wallThickness },
+          { x: 144, y: 235, width: wallThickness, height: 115 },
+          { x: 1272, y: 235, width: wallThickness, height: 115 },
+          { x: 144, y: 460, width: wallThickness, height: 115 },
+          { x: 1272, y: 460, width: wallThickness, height: 115 },
+          { x: 430, y: 310, width: 250, height: wallThickness },
+          { x: 760, y: 480, width: 250, height: wallThickness }
+        ]
+      }
     ];
+    let cover = arenaLayouts[0].cover;
     const attackColor = '#ff77ba';
     const shooterWindup = 0.8;
     const bossColor = '#c9afff';
     const bossOpening = Math.PI / 3;
+    const bossShieldSpeed = 1.75;
+    const bossVulnerability = 0.8;
     const bossVolley = [-0.26, 0, 0.26];
     let playing = false;
+    let restartPending = false;
+    let returnToPause = false;
     let score = 0;
     let best = 0;
     let level = 1;
@@ -234,36 +358,125 @@
       shooter: { radius: 16, speed: 135, health: 1, color: attackColor }
     };
 
+    const openingWave = {
+      label: 'Первая волна',
+      roster: ['standard', 'scout', 'standard', 'scout']
+    };
+    const wavePatterns = [
+      {
+        label: 'Смешанная волна',
+        roster: ['standard', 'scout', 'armored', 'flanker', 'shooter']
+      },
+      {
+        label: 'Разведчики',
+        roster: ['scout', 'scout', 'scout', 'standard'],
+        laneOffsets: [-0.12, 0, 0.12, 0],
+        intervals: [0.35, 0.35, 0.6, 2.7]
+      },
+      {
+        label: 'Фланговая атака',
+        roster: ['flanker', 'flanker'],
+        laneOffsets: [0, 0],
+        oppositeSides: true,
+        intervals: [0.24, 1.76]
+      },
+      {
+        label: 'Стрелки',
+        roster: ['armored', 'shooter', 'shooter', 'standard', 'shooter'],
+        laneOffsets: [0, -0.07, 0.07, 0.14, 0],
+        intervals: [0.65, 0.55, 0.55, 0.65, 2.6]
+      },
+      {
+        label: 'Волна босса',
+        roster: ['armored', 'standard', 'shooter', 'scout', 'flanker', 'armored']
+      }
+    ];
+    const oppositeEdges = [1, 0, 3, 2];
+    let wave = openingWave;
+    let formationEdge = 0;
+    let formationLane = 0;
+    let formationSide = 1;
+
+    function defineUpgrade(name, description, stat, apply, limit = Infinity) {
+      return { name, description, stat, apply, limit };
+    }
+
+    function defineTradeoff(name, benefit, cost, apply, limit, comparison) {
+      return { ...defineUpgrade(name, null, benefit, apply, limit), cost, comparison };
+    }
+
+    const heavyCharges = defineTradeoff('Тяжёлые заряды', 'damage', 'cooldown', (b) => {
+      b.damage++;
+      b.cooldown *= 1.45;
+    }, 3, 'singleHitDps');
+
     const upgrades = [
-      ['Скорострельность', 'На 15% меньше времени между выстрелами', 'cooldown', 5, (b) => { b.cooldown *= 0.85; }],
-      ['Реактивные заряды', 'Снаряды летят на 20% быстрее', 'bulletSpeed', 4, (b) => { b.bulletSpeed *= 1.2; }],
-      ['Крупный калибр', 'Радиус попадания снаряда +2', 'bulletRadius', 5, (b) => { b.bulletRadius += 2; }],
-      ['Форсаж', 'Скорость движения +12%', 'speed', 5, (b) => { b.speed *= 1.12; }],
-      ['Бронебойные', 'Снаряд пробивает ещё одного врага. После каждого попадания его урон растёт на 1', 'pierce', 3, (b) => { b.pierce++; }],
-      ['Веер', 'Добавляет два снаряда к каждому залпу', 'spread', 2, (b) => { b.spread++; }],
-      ['Тыловая пушка', 'При каждом выстреле выпускает снаряд назад', 'rear', 1, (b) => { b.rear = true; }],
-      ['Бортовые пушки', 'При каждом выстреле выпускают снаряды вбок', 'side', 1, (b) => { b.side = true; }],
-      ['Глушитель', 'Дроны движутся на 9% медленнее', 'slow', 4, (b) => { b.slow *= 0.91; }],
-      ['Малый силуэт', 'Радиус столкновения корабля −2', 'radius', 3, (b) => { b.radius -= 2; }],
-      ['Резервный щит', 'Добавляет два заряда щита сразу', null, 0, () => { shield += 2; }],
-      ['Разведка', 'В следующей волне будет на 25% меньше дронов', null, 0, (b) => { b.nextWaveSize = 0.75; }],
-      ['Ускоритель', 'В следующей волне корабль движется на 30% быстрее', null, 0, (b) => { b.nextWaveSpeed = 1.3; }],
-      ['Генератор щита', 'Один дополнительный заряд в начале каждой волны', 'shieldPerLevel', 2, (b) => { b.shieldPerLevel++; }],
-      ['Ударная волна', 'Сбитый дрон взрывается в радиусе 30. Каждый сбитый взрывом дрон взрывается следом', 'blast', 1, (b) => { b.blast = 30; }],
-      ['Растянутый заход', 'Интервал появления дронов на 15% длиннее', 'spawnInterval', 4, (b) => { b.spawnInterval *= 1.15; }],
-      ['Перехватчик', 'Каждые 8 сбитых дронов дают заряд щита', 'recharge', 1, (b) => { b.recharge = true; }],
-      ['Фазовая защита', 'После потери заряда щита неуязвимость длится на 0,5 с дольше', 'phase', 3, (b) => { b.phase += 0.5; }]
+      heavyCharges,
+      defineTradeoff('Широкий веер', 'fanShots', 'cooldown', (b) => {
+        b.spread += 2;
+        b.cooldown *= 1.6;
+      }, 1, 'fanDps'),
+      defineTradeoff('Штурмовой привод', 'speed', 'radius', (b) => {
+        b.speed *= 1.25;
+        b.radius += 3;
+      }, 2),
+      defineUpgrade('Скорострельность', 'На 15% меньше времени между выстрелами', 'cooldown', (b) => { b.cooldown *= 0.85; }, 5),
+      defineUpgrade('Реактивные заряды', 'Снаряды летят на 20% быстрее', 'bulletSpeed', (b) => { b.bulletSpeed *= 1.2; }, 4),
+      defineUpgrade('Крупный калибр', 'Радиус попадания снаряда +2', 'bulletRadius', (b) => { b.bulletRadius += 2; }, 5),
+      defineUpgrade('Форсаж', 'Скорость движения +12%', 'speed', (b) => { b.speed *= 1.12; }, 5),
+      defineUpgrade('Бронебойные', 'Снаряд пробивает ещё одного врага. После каждого попадания его урон растёт на 1', 'pierce', (b) => { b.pierce++; }, 3),
+      defineUpgrade('Веер', 'Добавляет два снаряда к каждому залпу', 'volley', (b) => { b.spread++; }, 2),
+      defineUpgrade('Тыловая пушка', 'При каждом выстреле выпускает снаряд назад', 'volley', (b) => { b.rear = true; }, 1),
+      defineUpgrade('Бортовые пушки', 'При каждом выстреле выпускают снаряды вбок', 'volley', (b) => { b.side = true; }, 1),
+      defineUpgrade('Глушитель', 'Дроны движутся на 9% медленнее', 'slow', (b) => { b.slow *= 0.91; }, 4),
+      defineUpgrade('Малый силуэт', 'Радиус столкновения корабля −2', 'radius', (b) => { b.radius -= 2; }, 3),
+      defineUpgrade('Резервный щит', 'Добавляет два заряда щита сразу', 'shield', (b) => { b.shield += 2; }),
+      defineUpgrade('Разведка', 'В следующей волне будет на 25% меньше дронов', 'nextWaveSize', (b) => { b.nextWaveSize = 0.75; }),
+      defineUpgrade('Ускоритель', 'В следующей волне корабль движется на 30% быстрее', 'nextWaveSpeed', (b) => { b.nextWaveSpeed = 1.3; }),
+      defineUpgrade('Генератор щита', 'Один дополнительный заряд в начале каждой волны', 'shieldPerLevel', (b) => { b.shieldPerLevel++; }, 2),
+      defineUpgrade('Ударная волна', 'Каждый сбитый взрывом дрон взрывается следом', 'blast', (b) => { b.blast = 30; }, 1),
+      defineUpgrade('Растянутый заход', 'Интервал появления дронов на 15% длиннее', 'spawnInterval', (b) => { b.spawnInterval *= 1.15; }, 4),
+      defineUpgrade('Перехватчик', 'Каждые 8 сбитых дронов дают заряд щита', 'recharge', (b) => { b.recharge = true; }, 1),
+      defineUpgrade('Фазовая защита', 'После потери заряда щита неуязвимость длится на 0,5 с дольше', 'phase', (b) => { b.phase += 0.5; }, 3)
     ];
 
     const rareUpgrades = [
-      ['Плазменные заряды', 'Урон каждого снаряда +1', null, 0, (b) => { b.damage++; }],
-      ['Аварийный резерв', 'Четыре заряда щита сразу', null, 0, () => { shield += 4; }],
-      ['Тактическая разведка', 'В следующей волне вдвое меньше обычных дронов', null, 0, (b) => { b.nextWaveSize = 0.5; }],
-      ['Двойной форсаж', 'Скорость движения +25%', 'rareSpeed', 2, (b) => { b.speed *= 1.25; }],
-      ['Перегрузка орудий', 'На 25% меньше времени между выстрелами', 'rareCooldown', 2, (b) => { b.cooldown *= 0.75; }],
-      ['Тяжёлый залп', 'Два дополнительных снаряда в веере', 'rareSpread', 2, (b) => { b.spread++; }],
-      ['Энергетическое ядро', 'Два дополнительных заряда щита в начале каждой волны', 'rareShield', 1, (b) => { b.shieldPerLevel += 2; }]
+      defineUpgrade('Плазменные заряды', 'Урон каждого снаряда +1', 'damage', (b) => { b.damage++; }),
+      defineUpgrade('Аварийный резерв', 'Четыре заряда щита сразу', 'shield', (b) => { b.shield += 4; }),
+      defineUpgrade('Тактическая разведка', 'В следующей волне вдвое меньше обычных дронов', 'nextWaveSize', (b) => { b.nextWaveSize = 0.5; }),
+      defineUpgrade('Двойной форсаж', 'Скорость движения +25%', 'speed', (b) => { b.speed *= 1.25; }, 2),
+      defineUpgrade('Перегрузка орудий', 'На 25% меньше времени между выстрелами', 'cooldown', (b) => { b.cooldown *= 0.75; }, 2),
+      defineUpgrade('Тяжёлый залп', 'Два дополнительных снаряда в веере', 'volley', (b) => { b.spread++; }, 2),
+      defineUpgrade('Энергетическое ядро', 'Два дополнительных заряда щита в начале каждой волны', 'shieldPerLevel', (b) => { b.shieldPerLevel += 2; }, 1)
     ];
+
+    const upgradeNumber = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
+    const upgradeDelta = new Intl.NumberFormat('ru-RU', {
+      style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 1
+    });
+    const fanShots = (b) => 1 + 2 * b.spread;
+    const upgradeStats = {
+      cooldown: ['Интервал между выстрелами', (b) => b.cooldown * 1000, 'мс'],
+      bulletSpeed: ['Скорость снаряда', (b) => b.bulletSpeed, 'пикс./с'],
+      bulletRadius: ['Радиус снаряда', (b) => b.bulletRadius, 'пикс.'],
+      speed: ['Скорость корабля', (b) => b.speed, 'пикс./с'],
+      pierce: ['Целей на снаряд', (b) => 1 + b.pierce],
+      volley: ['Снарядов в залпе', (b) => fanShots(b) + Number(b.rear) + 2 * Number(b.side)],
+      fanShots: ['Снарядов в веере', fanShots],
+      slow: ['Скорость дронов от исходной', (b) => 100 * b.slow, '%'],
+      radius: ['Радиус корабля', (b) => b.radius, 'пикс.'],
+      shield: ['Щит в начале следующей волны', (b) => b.shield + b.shieldPerLevel],
+      nextWaveSize: ['Обычных дронов в следующей волне', (b) => waveSize(level + 1, b.nextWaveSize)],
+      nextWaveSpeed: ['Скорость в следующей волне', (b) => b.speed * b.nextWaveSpeed, 'пикс./с'],
+      shieldPerLevel: ['Пополнение щита за волну', (b) => b.shieldPerLevel],
+      blast: ['Радиус взрыва', (b) => b.blast, 'пикс.'],
+      spawnInterval: ['Интервал появления от базового', (b) => 100 * b.spawnInterval, '%'],
+      recharge: ['Подзарядка за сбитых дронов', (b) => b.recharge ? '1 заряд за 8 дронов' : 'выкл.'],
+      phase: ['Неуязвимость после попадания', (b) => b.phase, 'с'],
+      damage: ['Базовый урон снаряда', (b) => b.damage],
+      singleHitDps: ['Урон/с при одном попадании за залп', (b) => b.damage / b.cooldown],
+      fanDps: ['Урон/с при попадании всего веера', (b) => fanShots(b) * b.damage / b.cooldown]
+    };
 
     try {
       best = Number(localStorage.getItem('sector-09-best')) || 0;
@@ -292,17 +505,27 @@
       startLevel();
     }
 
+    function waveSize(waveLevel, multiplier) {
+      return Math.floor(Math.min(108, firstWaveSize + (waveLevel - 1) * 6) * multiplier);
+    }
+
     function startLevel() {
+      const layout = arenaLayouts[(level - 1) % arenaLayouts.length];
+      cover = layout.cover;
+      arenaLayoutDisplay.textContent = layout.label;
       player.x = width / 2;
-      player.y = height / 2;
+      player.y = layout.spawnY;
       player.angle = -Math.PI / 2;
+      touchAimAngle = null;
       bullets.length = enemyShots.length = enemies.length = particles.length = 0;
       shockwaves.length = 0;
-      pointer.held = false;
+      stopInput();
       player.radius = build.radius;
       shotCooldown = invulnerable = 0;
-      unspawned = Math.floor(Math.min(108, firstWaveSize + (level - 1) * 6) * build.nextWaveSize);
+      unspawned = waveSize(level, build.nextWaveSize);
       bossPending = level % 5 === 0;
+      wave = level === 1 ? openingWave : wavePatterns[(level - 1) % wavePatterns.length];
+      waveTypeDisplay.textContent = wave.label;
       spawned = 0;
       build.waveSpeed = build.nextWaveSpeed;
       build.nextWaveSize = build.nextWaveSpeed = 1;
@@ -331,31 +554,75 @@
       overlay.hidden = false;
 
       const pool = bossWave ? rareUpgrades : upgrades;
-      const available = pool.filter(([, , key, limit]) => !key || (build.ranks.get(key) || 0) < limit);
+      const available = pool.filter((upgrade) => (build.ranks.get(upgrade) ?? 0) < upgrade.limit);
+      const current = { ...build, shield };
+      const firstChoice = level === 1 ? available.indexOf(heavyCharges) : -1;
       for (let i = 0; i < 3; i++) {
-        const [name, description, key, , apply] = available.splice(Math.floor(Math.random() * available.length), 1)[0];
+        const index = i === 0 && firstChoice >= 0 ? firstChoice : Math.floor(Math.random() * available.length);
+        const [upgrade] = available.splice(index, 1);
+        const { name, description, stat, cost, comparison, apply, limit } = upgrade;
+        const rank = build.ranks.get(upgrade) ?? 0;
+        const next = { ...current };
+        apply(next);
         const button = document.createElement('button');
         const label = document.createElement('strong');
-        const detail = document.createElement('span');
+        const rankLabel = document.createElement('span');
         label.textContent = name;
-        detail.textContent = description;
+        rankLabel.textContent = `Ранг ${rank} → ${rank + 1}${Number.isFinite(limit) ? ` из ${limit}` : ''}`;
         button.type = 'button';
-        button.append(label, detail);
+        button.append(label, rankLabel);
+        if (description) {
+          const detail = document.createElement('span');
+          detail.textContent = description;
+          button.append(detail);
+        }
+        button.append(upgradePreview(stat, current, next));
+        if (cost) button.append(upgradePreview(cost, current, next, 'cost'));
+        if (comparison) button.append(upgradePreview(comparison, current, next, 'comparison'));
         button.addEventListener('click', () => {
           if (playing) return;
-          apply(build);
-          if (key) build.ranks.set(key, (build.ranks.get(key) || 0) + 1);
+          const { shield: nextShield, ...nextBuild } = next;
+          shield = nextShield;
+          build = nextBuild;
+          build.ranks.set(upgrade, rank + 1);
           level++;
           startLevel();
         });
         choices.append(button);
       }
-      choices.firstElementChild.focus();
+      overlay.scrollTop = 0;
+      choices.firstElementChild.focus({ preventScroll: true });
+    }
+
+    function upgradePreview(stat, current, next, kind) {
+      const [name, readStat, unit] = upgradeStats[stat];
+      const before = readStat(current);
+      const after = readStat(next);
+      const preview = document.createElement('span');
+      const values = document.createElement('strong');
+      preview.className = 'upgrade-preview';
+      preview.textContent = name;
+      values.textContent = typeof before === 'number'
+        ? `${upgradeNumber.format(before)} → ${upgradeNumber.format(after)}${unit ? ` ${unit}` : ''}`
+        : `${before} → ${after}`;
+      if (kind === 'cost') {
+        preview.classList.add('upgrade-cost');
+        preview.textContent = `Цена · ${name}`;
+      } else if (kind === 'comparison') {
+        preview.classList.add('upgrade-comparison');
+      }
+      if (kind) {
+        const relativeChange = after / before - 1;
+        if (relativeChange < 0) preview.classList.add('upgrade-cost');
+        values.textContent += ` (${upgradeDelta.format(relativeChange)})`;
+      }
+      preview.append(values);
+      return preview;
     }
 
     function endRound() {
       playing = false;
-      pointer.held = false;
+      stopInput();
       title.textContent = 'Сектор потерян';
       message.textContent = `Уровень ${level}. Сбито дронов: ${score}. Рекорд: ${best}.`;
       startButton.textContent = 'Играть снова';
@@ -364,6 +631,7 @@
     }
 
     function aim(event) {
+      touchAimAngle = null;
       const bounds = canvas.getBoundingClientRect();
       pointer.x = (event.clientX - bounds.left) * width / bounds.width;
       pointer.y = (event.clientY - bounds.top) * height / bounds.height;
@@ -373,35 +641,137 @@
     function stopInput() {
       keys.clear();
       pointer.held = false;
+      touchSticks.forEach(releaseStick);
+    }
+
+    function releaseStick(stick) {
+      if (!stick.contact) return;
+      const { id } = stick.contact;
+      stick.contact = null;
+      stick.x = stick.y = 0;
+      stick.indicator.hidden = true;
+      if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    }
+
+    function moveStickTo(stick, clientX, clientY) {
+      const dx = clientX - stick.contact.x;
+      const dy = clientY - stick.contact.y;
+      const distance = Math.hypot(dx, dy);
+      const strength = Math.min(1, Math.max(0, (distance - stickDeadZone) / (stickRadius - stickDeadZone)));
+      const scale = strength / (distance || 1);
+      stick.x = dx * scale;
+      stick.y = dy * scale;
+      stick.indicator.style.setProperty('--stick-x', `${stick.x * stickRadius}px`);
+      stick.indicator.style.setProperty('--stick-y', `${stick.y * stickRadius}px`);
+      if (stick === aimStick && strength > 0) {
+        touchAimAngle = player.angle = Math.atan2(dy, dx);
+      }
+    }
+
+    function startTouch(event) {
+      const bounds = canvas.getBoundingClientRect();
+      const x = event.clientX - bounds.left;
+      const y = event.clientY - bounds.top;
+      const stick = x < bounds.width / 2 ? moveStick : aimStick;
+      if (stick.contact) return;
+      stick.contact = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      stick.indicator.style.left = `${x}px`;
+      stick.indicator.style.top = `${y}px`;
+      stick.indicator.hidden = false;
+      moveStickTo(stick, event.clientX, event.clientY);
+      canvas.setPointerCapture(event.pointerId);
+      if (stick === aimStick) {
+        touchAimAngle = player.angle;
+        if (shotCooldown <= 0) fire();
+      }
+    }
+
+    function endPointer(event) {
+      if (event.pointerType === 'touch') {
+        const stick = touchSticks.find(({ contact }) => contact?.id === event.pointerId);
+        if (stick) releaseStick(stick);
+      } else if (event.type === 'pointercancel' || event.button === 0) {
+        pointer.held = false;
+      }
+    }
+
+    function showInterrupt(restart) {
+      stopInput();
+      restartPending = restart;
+      interruptTitle.textContent = restart ? 'Начать заново?' : 'Пауза';
+      restartWarning.hidden = !restart || (!playing && choices.hidden);
+      resumeButton.textContent = restart ? 'Отмена' : 'Продолжить';
+      restartButton.hidden = !restart;
+      if (!interrupt.open) interrupt.showModal();
+      resumeButton.focus();
+    }
+
+    function closeInterrupt() {
+      restartPending = false;
+      interrupt.close();
+      previousFrame = performance.now();
+    }
+
+    function dismissInterrupt() {
+      if (restartPending && returnToPause) showInterrupt(false);
+      else closeInterrupt();
     }
 
     startButton.addEventListener('click', startRound);
+    resumeButton.addEventListener('click', dismissInterrupt);
+    restartButton.addEventListener('click', () => {
+      closeInterrupt();
+      startRound();
+    });
+    interrupt.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      dismissInterrupt();
+    });
     window.addEventListener('keydown', (event) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
-      if (movementKeys.has(event.code)) {
+      if (event.code === 'Escape' && (playing || interrupt.open)) {
+        event.preventDefault();
+        if (event.repeat) return;
+        if (interrupt.open) dismissInterrupt();
+        else showInterrupt(false);
+      } else if (event.code === 'KeyR' && !event.repeat && !restartPending) {
+        returnToPause = interrupt.open;
+        showInterrupt(true);
+      } else if (playing && !interrupt.open && movementKeys.has(event.code)) {
         event.preventDefault();
         keys.add(event.code);
       }
-      if (event.code === 'KeyR' && !event.repeat) startRound();
     });
     window.addEventListener('keyup', (event) => keys.delete(event.code));
     window.addEventListener('blur', stopInput);
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) stopInput();
+      if (!document.hidden || !playing) return;
+      if (restartPending) returnToPause = true;
+      else if (!interrupt.open) showInterrupt(false);
     });
     window.addEventListener('pointermove', (event) => {
-      if (playing) aim(event);
+      if (!playing || interrupt.open) return;
+      if (event.pointerType === 'touch') {
+        const stick = touchSticks.find(({ contact }) => contact?.id === event.pointerId);
+        if (stick) moveStickTo(stick, event.clientX, event.clientY);
+      } else if (!aimStick.contact) {
+        aim(event);
+      }
     });
     canvas.addEventListener('pointerdown', (event) => {
-      if (!playing || event.button !== 0) return;
+      if (!playing || interrupt.open || event.button !== 0) return;
+      if (event.pointerType === 'touch') {
+        startTouch(event);
+        return;
+      }
+      if (aimStick.contact) return;
       aim(event);
       pointer.held = true;
       if (shotCooldown <= 0) fire();
     });
-    window.addEventListener('pointerup', (event) => {
-      if (event.button === 0) pointer.held = false;
-    });
-    window.addEventListener('pointercancel', () => { pointer.held = false; });
+    window.addEventListener('pointerup', endPointer);
+    window.addEventListener('pointercancel', endPointer);
+    canvas.addEventListener('lostpointercapture', endPointer);
 
     function fire() {
       for (let i = -build.spread; i <= build.spread; i++) launchBullet(player.angle + i * 0.16);
@@ -424,22 +794,23 @@
     }
 
     function spawnEnemy() {
-      const roster = level === 1
-        ? ['standard', 'scout', 'standard', 'scout']
-        : level === 2
-          ? ['standard', 'scout', 'armored', 'standard']
-          : ['standard', 'scout', 'armored', 'flanker', 'scout', 'flanker'];
-      if (level >= 4) roster.push('shooter', 'standard', 'scout');
-      const type = roster[spawned % roster.length];
+      const slot = spawned % wave.roster.length;
+      const type = wave.roster[slot];
       const { radius, speed, health, color } = droneTypes[type];
-      const edge = Math.floor(Math.random() * 4);
+      if (slot === 0 || !wave.laneOffsets) {
+        formationEdge = Math.floor(Math.random() * 4);
+        formationLane = wave.laneOffsets ? 0.2 + Math.random() * 0.6 : Math.random();
+        formationSide = Math.random() < 0.5 ? -1 : 1;
+      }
+      const edge = wave.oppositeSides && slot === 1 ? oppositeEdges[formationEdge] : formationEdge;
+      const lane = formationLane + (wave.laneOffsets?.[slot] ?? 0);
       const horizontal = edge < 2;
       const outside = radius + 3;
-      const x = horizontal ? 30 + Math.random() * (width - 60) : edge === 2 ? -outside : width + outside;
-      const y = horizontal ? edge === 0 ? -outside : height + outside : 30 + Math.random() * (height - 60);
+      const x = horizontal ? 30 + lane * (width - 60) : edge === 2 ? -outside : width + outside;
+      const y = horizontal ? edge === 0 ? -outside : height + outside : 30 + lane * (height - 60);
       const enemy = {
         x, y, type, radius, health, color, angle: 0,
-        side: Math.random() < 0.5 ? -1 : 1,
+        side: formationSide,
         speed: (speed + Math.random() * 20 + Math.min((level - 1) * 11, 130)) * build.slow
       };
       if (type === 'shooter') {
@@ -448,6 +819,7 @@
       }
       enemies.push(enemy);
       spawned++;
+      return wave.intervals?.[slot] ?? 1;
     }
 
     function overlaps(a, b) {
@@ -458,17 +830,45 @@
       const x = width / 2;
       const y = player.y < height / 2 ? height - 58 : 58;
       const maxHealth = Math.min(42, 16 + (level / 5 - 1) * 4);
+      const shieldMode = level % 10 === 0 ? 'volley' : 'rotating';
       enemies.push({
         type: 'boss', x, y, radius: 38, speed: 155 * build.slow, color: bossColor,
-        health: maxHealth, maxHealth, angle: 0, shieldAngle: 0, windup: 0, cooldown: 0.8
+        health: maxHealth, maxHealth, angle: 0, shieldMode, shieldAngle: 0,
+        vulnerableTime: 0, windup: 0, cooldown: 0.8
       });
+      if (shieldMode === 'volley') waveTypeDisplay.textContent = 'Босс уязвим после залпа';
       bossPending = false;
     }
 
-    function bossShieldBlocks(enemy, bullet) {
-      const impact = Math.atan2(bullet.y - enemy.y, bullet.x - enemy.x);
-      const difference = impact - enemy.shieldAngle;
+    function bossShieldBlocks(enemy, impactX, impactY, timeToStepEnd) {
+      let openAngle;
+      if (enemy.shieldMode === 'volley') {
+        // Check the window at impact, including steps that cross the volley or recovery end.
+        const remaining = enemy.vulnerableTime + timeToStepEnd;
+        if (remaining <= 0 || remaining > bossVulnerability) return true;
+        openAngle = enemy.angle;
+      } else {
+        openAngle = enemy.shieldAngle - timeToStepEnd * bossShieldSpeed;
+      }
+      const impact = Math.atan2(impactY, impactX);
+      const difference = impact - openAngle;
       return Math.cos(difference) < Math.cos(bossOpening);
+    }
+
+    // Fraction of the step before a moving projectile first touches a moving target.
+    function projectileIntersection(projectile, target, x, y, dx, dy) {
+      const offsetX = projectile.x - x;
+      const offsetY = projectile.y - y;
+      const radius = projectile.radius + target.radius;
+      const distance = offsetX ** 2 + offsetY ** 2 - radius ** 2;
+      if (distance <= 0) return 0;
+      const approach = offsetX * dx + offsetY * dy;
+      if (approach >= 0) return Infinity;
+      const speedSquared = dx ** 2 + dy ** 2;
+      const discriminant = approach ** 2 - speedSquared * distance;
+      if (discriminant < 0) return Infinity;
+      const time = distance / (-approach + Math.sqrt(discriminant));
+      return time <= 1 ? time : Infinity;
     }
 
     // Fraction of the segment travelled before entering the first wall.
@@ -509,28 +909,72 @@
         return Math.atan2(targetY, targetX);
       }
 
-      if (!enemy.waypoint) {
-        const margin = radius + 6;
-        let bestDistance = Infinity;
-        for (const wall of cover) {
-          for (const cx of [wall.x - margin, wall.x + wall.width + margin]) {
-            for (const cy of [wall.y - margin, wall.y + wall.height + margin]) {
-              const distance = Math.hypot(cx - x, cy - y);
-              if (distance < 1 || coverIntersection(x, y, cx - x, cy - y, radius) !== Infinity) continue;
-              const goalX = x + targetX - cx;
-              const goalY = y + targetY - cy;
-              const clearToGoal = coverIntersection(cx, cy, goalX, goalY, radius) === Infinity;
-              const routeDistance = distance + Math.hypot(goalX, goalY) + (clearToGoal ? 0 : width);
-              if (routeDistance < bestDistance) {
-                bestDistance = routeDistance;
-                enemy.waypoint = { x: cx, y: cy };
-              }
-            }
+      let goalX = x + targetX;
+      let goalY = y + targetY;
+      // Large drones may need to approach a player who is hugging a wall.
+      for (const wall of cover) {
+        const left = goalX - (wall.x - radius);
+        const right = wall.x + wall.width + radius - goalX;
+        const top = goalY - (wall.y - radius);
+        const bottom = wall.y + wall.height + radius - goalY;
+        if (Math.min(left, right, top, bottom) < 0) continue;
+        if (Math.min(left, right) < Math.min(top, bottom)) {
+          goalX += left < right ? -left - 1 : right + 1;
+        } else {
+          goalY += top < bottom ? -top - 1 : bottom + 1;
+        }
+        if (coverIntersection(x, y, goalX - x, goalY - y, radius) === Infinity) {
+          enemy.waypoint = null;
+          return Math.atan2(goalY - y, goalX - x);
+        }
+        break;
+      }
+
+      if (!enemy.waypoint) enemy.waypoint = findCoverWaypoint(x, y, goalX, goalY, radius);
+      const waypoint = enemy.waypoint;
+      return waypoint ? Math.atan2(waypoint.y - y, waypoint.x - x) : Math.atan2(targetY, targetX);
+    }
+
+    function findCoverWaypoint(x, y, goalX, goalY, radius) {
+      const margin = radius + 6;
+      const corners = [];
+      for (const wall of cover) {
+        for (const cx of [wall.x - margin, wall.x + wall.width + margin]) {
+          for (const cy of [wall.y - margin, wall.y + wall.height + margin]) {
+            const corner = { x: cx, y: cy };
+            const distance = Math.hypot(cx - x, cy - y);
+            const reachable = distance >= 1 && coverIntersection(x, y, cx - x, cy - y, radius) === Infinity;
+            corners.push({ corner, distance: reachable ? distance : Infinity, first: corner, visited: false });
           }
         }
       }
-      const waypoint = enemy.waypoint;
-      return waypoint ? Math.atan2(waypoint.y - y, waypoint.x - x) : Math.atan2(targetY, targetX);
+
+      // Find the shortest route through mutually visible corners.
+      let bestDistance = Infinity;
+      let waypoint = null;
+      while (true) {
+        let next = null;
+        for (const point of corners) {
+          if (!point.visited && point.distance < (next?.distance ?? bestDistance)) next = point;
+        }
+        if (!next) return waypoint;
+        next.visited = true;
+        const { x: cx, y: cy } = next.corner;
+        const total = next.distance + Math.hypot(goalX - cx, goalY - cy);
+        if (total < bestDistance && coverIntersection(cx, cy, goalX - cx, goalY - cy, radius) === Infinity) {
+          bestDistance = total;
+          waypoint = next.first;
+        }
+        for (const point of corners) {
+          if (point.visited) continue;
+          const dx = point.corner.x - cx;
+          const dy = point.corner.y - cy;
+          const distance = next.distance + Math.hypot(dx, dy);
+          if (distance >= point.distance || coverIntersection(cx, cy, dx, dy, radius) !== Infinity) continue;
+          point.distance = distance;
+          point.first = next.first;
+        }
+      }
     }
 
     function advanceDrone(enemy, angle, step) {
@@ -541,6 +985,14 @@
     }
 
     function updateShooter(enemy, targetX, targetY, dt) {
+      if (enemy.shieldMode === 'volley') {
+        const recovering = enemy.vulnerableTime > 0;
+        enemy.vulnerableTime = Math.max(0, enemy.vulnerableTime) - dt;
+        if (recovering) {
+          enemy.cooldown -= dt;
+          return;
+        }
+      }
       if (enemy.windup > 0) {
         enemy.windup -= dt;
         if (enemy.windup <= 0) {
@@ -552,6 +1004,7 @@
               vx: Math.cos(angle) * 515, vy: Math.sin(angle) * 515
             });
           }
+          if (enemy.shieldMode === 'volley') enemy.vulnerableTime = bossVulnerability + enemy.windup;
           enemy.cooldown = 1.65;
         }
         return;
@@ -634,32 +1087,38 @@
       const left = keys.has('KeyA') || keys.has('ArrowLeft');
       const down = keys.has('KeyS') || keys.has('ArrowDown');
       const up = keys.has('KeyW') || keys.has('ArrowUp');
-      const dx = Number(right) - Number(left);
-      const dy = Number(down) - Number(up);
-      const step = build.speed * build.waveSpeed * dt / (Math.hypot(dx, dy) || 1);
+      const dx = moveStick.contact ? moveStick.x : Number(right) - Number(left);
+      const dy = moveStick.contact ? moveStick.y : Number(down) - Number(up);
+      const step = build.speed * build.waveSpeed * dt / Math.max(1, Math.hypot(dx, dy));
       const margin = 30;
+      const playerStartX = player.x;
+      const playerStartY = player.y;
       const nextX = Math.max(margin, Math.min(width - margin, player.x + dx * step));
       const nextY = Math.max(margin, Math.min(height - margin, player.y + dy * step));
       if (coverIntersection(player.x, player.y, nextX - player.x, 0, player.radius) === Infinity) player.x = nextX;
       if (coverIntersection(player.x, player.y, 0, nextY - player.y, player.radius) === Infinity) player.y = nextY;
-      player.angle = Math.atan2(pointer.y - player.y, pointer.x - player.x);
+      player.angle = touchAimAngle ?? Math.atan2(pointer.y - player.y, pointer.x - player.x);
 
       invulnerable -= dt;
       nextSpawn -= dt;
       if (unspawned > 0 && nextSpawn <= 0) {
-        spawnEnemy();
+        const interval = spawnEnemy();
         unspawned--;
-        nextSpawn = Math.max(0.25, 0.8 - (level - 1) * 0.055) * build.spawnInterval;
+        nextSpawn = Math.max(0.25, 0.8 - (level - 1) * 0.055) * build.spawnInterval * interval;
       }
 
       shotCooldown -= dt;
-      if (pointer.held && shotCooldown <= 0) fire();
+      if ((pointer.held || aimStick.contact) && shotCooldown <= 0) fire();
 
       for (const enemy of enemies) {
+        enemy.startX = enemy.x;
+        enemy.startY = enemy.y;
         const targetX = player.x - enemy.x;
         const targetY = player.y - enemy.y;
         if (enemy.type === 'shooter' || enemy.type === 'boss') {
-          if (enemy.type === 'boss') enemy.shieldAngle = (enemy.shieldAngle + dt * 1.75) % (2 * Math.PI);
+          if (enemy.shieldMode === 'rotating') {
+            enemy.shieldAngle = (enemy.shieldAngle + dt * bossShieldSpeed) % (2 * Math.PI);
+          }
           updateShooter(enemy, targetX, targetY, dt);
           continue;
         }
@@ -679,25 +1138,38 @@
 
       for (let i = bullets.length - 1; i >= 0; i--) {
         const bullet = bullets[i];
-        if (coverIntersection(bullet.x, bullet.y, bullet.vx * dt, bullet.vy * dt, bullet.radius) !== Infinity) {
-          bullets.splice(i, 1);
-          continue;
+        const moveX = bullet.vx * dt;
+        const moveY = bullet.vy * dt;
+        const wall = coverIntersection(bullet.x, bullet.y, moveX, moveY, bullet.radius);
+        const hits = [];
+        for (const enemy of enemies) {
+          if (bullet.hitEnemies.has(enemy)) continue;
+          const relativeX = moveX - (enemy.x - enemy.startX);
+          const relativeY = moveY - (enemy.y - enemy.startY);
+          const time = projectileIntersection(bullet, enemy, enemy.startX, enemy.startY, relativeX, relativeY);
+          if (time < wall) hits.push({ enemy, time, relativeX, relativeY });
         }
-        bullet.x += bullet.vx * dt;
-        bullet.y += bullet.vy * dt;
-        const hit = enemies.findIndex((enemy) => !bullet.hitEnemies.has(enemy) && overlaps(enemy, bullet));
-        if (hit !== -1) {
-          const enemy = enemies[hit];
-          if (enemy.type === 'boss' && bossShieldBlocks(enemy, bullet)) {
-            bullets.splice(i, 1);
-            continue;
+        hits.sort((a, b) => a.time - b.time);
+        for (const { enemy, time, relativeX, relativeY } of hits) {
+          const index = enemies.indexOf(enemy);
+          if (index === -1) continue;
+          if (enemy.type === 'boss' && bossShieldBlocks(enemy,
+            bullet.x - enemy.startX + relativeX * time,
+            bullet.y - enemy.startY + relativeY * time,
+            (1 - time) * dt)) {
+            bullet.hitsLeft = 0;
+            break;
           }
           enemy.health -= build.damage + bullet.hitEnemies.size;
           bullet.hitEnemies.add(enemy);
-          if (enemy.health <= 0) defeatWithChain(hit);
+          if (enemy.health <= 0) defeatWithChain(index);
           bullet.hitsLeft--;
+          if (bullet.hitsLeft === 0) break;
         }
-        if (bullet.hitsLeft === 0 || bullet.x < 0 || bullet.x > width || bullet.y < 0 || bullet.y > height) {
+        bullet.x += moveX;
+        bullet.y += moveY;
+        if (wall !== Infinity || bullet.hitsLeft === 0 ||
+            bullet.x < 0 || bullet.x > width || bullet.y < 0 || bullet.y > height) {
           bullets.splice(i, 1);
         }
       }
@@ -706,11 +1178,13 @@
         const shot = enemyShots[i];
         const moveX = shot.vx * dt;
         const moveY = shot.vy * dt;
-        const blocked = coverIntersection(shot.x, shot.y, moveX, moveY, shot.radius) !== Infinity;
+        const wall = coverIntersection(shot.x, shot.y, moveX, moveY, shot.radius);
+        const time = projectileIntersection(shot, player, playerStartX, playerStartY,
+          moveX - (player.x - playerStartX), moveY - (player.y - playerStartY));
+        const hit = time < wall;
         shot.x += moveX;
         shot.y += moveY;
-        const hit = !blocked && overlaps(player, shot);
-        if (blocked || hit || shot.x < 0 || shot.x > width || shot.y < 0 || shot.y > height) {
+        if (wall !== Infinity || hit || shot.x < 0 || shot.x > width || shot.y < 0 || shot.y > height) {
           enemyShots.splice(i, 1);
         }
         if (hit && invulnerable <= 0 && !takeHit()) return;
@@ -820,23 +1294,33 @@
     }
 
     function drawBossShield(enemy) {
-      const { x, y, radius, shieldAngle } = enemy;
+      const { x, y, radius } = enemy;
+      const rotating = enemy.shieldMode === 'rotating';
+      const open = rotating || enemy.vulnerableTime > 0;
+      const openAngle = rotating ? enemy.shieldAngle : enemy.angle;
+      const opening = open ? bossOpening : 0;
       ctx.lineWidth = 5;
       ctx.strokeStyle = bossColor;
       ctx.beginPath();
-      ctx.arc(x, y, radius + 3, shieldAngle + bossOpening, shieldAngle + 2 * Math.PI - bossOpening);
+      ctx.arc(x, y, radius + 3, openAngle + opening, openAngle + 2 * Math.PI - opening);
       ctx.stroke();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = mint;
-      ctx.setLineDash([5, 6]);
-      ctx.beginPath();
-      ctx.arc(x, y, radius + 3, shieldAngle - bossOpening, shieldAngle + bossOpening);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      if (open) {
+        ctx.lineWidth = rotating ? 2 : 4;
+        ctx.strokeStyle = mint;
+        ctx.setLineDash([5, 6]);
+        ctx.beginPath();
+        ctx.arc(x, y, radius + 3, openAngle - opening, openAngle + opening);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       ctx.fillStyle = '#292036';
       ctx.fillRect(x - radius, y - radius - 16, radius * 2, 6);
       ctx.fillStyle = bossColor;
       ctx.fillRect(x - radius, y - radius - 16, radius * 2 * enemy.health / enemy.maxHealth, 6);
+      if (!rotating && open) {
+        ctx.fillStyle = mint;
+        ctx.fillRect(x - radius, y - radius - 7, radius * 2 * enemy.vulnerableTime / bossVulnerability, 3);
+      }
     }
 
     function draw() {
@@ -909,7 +1393,7 @@
       // Small simulation steps keep collision checks reliable when frames are slow.
       let remaining = Math.min((now - previousFrame) / 1000, 0.05);
       previousFrame = now;
-      while (playing && remaining > 0) {
+      while (playing && !interrupt.open && remaining > 0) {
         const step = Math.min(remaining, 1 / 120);
         update(step);
         remaining -= step;
