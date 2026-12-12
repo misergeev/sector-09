@@ -1,13 +1,159 @@
-'use strict';
+import { state } from './state.js';
+import { sectorThemes } from './maps.js';
+import { glowSprite, drawGlow } from './effects.js';
+import { width, height, welcome, ctx } from './dom.js';
+import { shockwaveDuration, coral } from './config.js';
+import { deckPath } from './arena-art.js';
+import { gameArt } from './art.js';
+import { exhaustColor } from './player-ships.js';
+import { ships } from './progression.js';
 
-const sectorLandmarks = new Map([
-  [sectorThemes.foundry, { x: 763, y: 409, radius: 300, color: '#ff9c5b', power: 0.9, draw: drawFurnace }],
-  [sectorThemes.lab, { x: 478, y: 542, radius: 245, color: '#80f2df', power: 0.72, draw: drawCapsuleBay }],
-  [sectorThemes.nebula, { x: 988, y: 397, radius: 270, color: '#aba7ff', power: 0.62, draw: drawHullBreach }]
-]);
+let sectorLandmarks;
+function prepareLights() {
+  sectorLandmarks = new Map([
+    [sectorThemes.foundry, { x: 763, y: 409, radius: 300, color: '#ff9c5b', power: 0.9, draw: drawFurnace }],
+    [sectorThemes.lab, { x: 478, y: 542, radius: 245, color: '#80f2df', power: 0.72, draw: drawCapsuleBay }],
+    [sectorThemes.nebula, { x: 988, y: 397, radius: 270, color: '#aba7ff', power: 0.62, draw: drawHullBreach }]
+  ]);
+}
 const sectorLights = [];
 
+const layoutArt = {
+  rail: { draw: paintRailLoop, x: 720, y: 405, color: '#ffac57', radius: 420, power: 0.38 },
+  relay: { draw: paintRelayGrid, x: 720, y: 405, color: '#55d6f7', radius: 340, power: 0.45 },
+  rift: { draw: paintRift, x: 725, y: 385, color: '#bc83ff', radius: 370, power: 0.69 },
+  cargo: { draw: paintCargoBays, x: 720, y: 405, color: '#ffd995', radius: 480, power: 0.24 },
+  core: { draw: paintReactor, x: 720, y: 405, color: '#50caff', radius: 350, power: 0.65 }
+};
+
+function railPath(p) {
+  p.beginPath();
+  p.roundRect(-460, -233, 920, 466, 200);
+}
+
+function paintRailLoop(p) {
+  p.translate(720, 395);
+  railPath(p);
+  for (const [line, color] of [[85, '#635047'], [81, '#090b11'], [67, '#30232a'], [57, '#100f16']]) {
+    p.lineWidth = line;
+    p.strokeStyle = color;
+    p.stroke();
+  }
+  p.setLineDash([6, 14]);
+  p.strokeStyle = '#795342';
+  p.lineWidth = 45;
+  p.stroke();
+  p.setLineDash([]);
+  p.strokeStyle = '#e28c40';
+  p.lineWidth = 3;
+  p.stroke();
+}
+
+function relayPath(p, x) {
+  p.beginPath();
+  p.moveTo(x - 50, -350);
+  p.lineTo(x - 50, -170);
+  p.lineTo(x, -120);
+  p.lineTo(x, 150);
+  p.lineTo(x + 50, 200);
+  p.lineTo(x + 50, 350);
+}
+
+function paintRelayGrid(p) {
+  for (let i = 0; i < 5; i++) {
+    p.save();
+    p.translate(180 + 270 * i, 405);
+    if (i % 2) p.scale(1, -1);
+    for (let line = -2; line <= 2; line++) {
+      relayPath(p, line * 12);
+      p.lineWidth = 7;
+      p.strokeStyle = '#05121e';
+      p.stroke();
+      p.lineWidth = 2;
+      p.strokeStyle = line === 0 ? '#6dcee9' : '#366783';
+      p.stroke();
+    }
+    drawRecess(p, 112, 90, '#42768a');
+    for (let j = -3; j <= 3; j++) {
+      p.fillStyle = '#294554';
+      p.fillRect(-39, j * 10 - 3, 78, 6);
+      p.fillStyle = '#64c3c4';
+      p.fillRect(-37, j * 10 - 2, 10 + (j + 3) * 6, 2);
+    }
+    p.restore();
+  }
+}
+
+function paintRift(p) {
+  p.translate(725, 385);
+  p.rotate(-0.88);
+  p.scale(3.1, 0.85);
+  drawHullBreach(p);
+  p.scale(1 / 3.1, 1 / 0.85);
+  p.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 11; i++) {
+    const x = i * 95 - 475;
+    p.drawImage(glowSprite('#8349de'), x - 125, Math.sin(i * 2) * 35 - 70, 250, 140);
+  }
+}
+
+function paintCargoBays(p) {
+  p.font = '900 40px monospace';
+  for (let row = 0; row < 2; row++) {
+    for (let col = 0; col < 4; col++) {
+      const x = 138 + col * 302, y = 163 + row * 268;
+      p.strokeStyle = '#cca35b';
+      p.lineWidth = 4;
+      p.setLineDash([40, 14]);
+      p.strokeRect(x, y, 254, 216);
+      p.fillStyle = '#d7bd815e';
+      p.fillText((row ? 'B' : 'A') + (col + 1), x + 104, y + 120);
+      for (const left of [x + 25, x + 211]) {
+        p.fillStyle = '#100f15';
+        p.fillRect(left, y + 14, 18, 188);
+        for (let j = 0; j < 15; j++) {
+          p.fillStyle = '#68564a';
+          p.fillRect(left + 2, y + 18 + j * 12, 14, 7);
+        }
+      }
+    }
+  }
+}
+
+function paintReactor(p) {
+  p.translate(720, 405);
+  for (let i = 0; i < 12; i++) {
+    p.rotate(Math.PI / 6);
+    p.fillStyle = '#07101b';
+    p.fillRect(150, -25, 173, 50);
+    p.fillStyle = '#39637d';
+    p.fillRect(150, -19, 170, 38);
+    p.fillStyle = '#0b2238';
+    p.fillRect(150, -15, 170, 30);
+    p.fillStyle = '#56b5ce';
+    p.fillRect(150, -3, 168, 6);
+  }
+  for (const [r, line, color] of [[181, 75, '#071728'], [207, 5, '#689aba'],
+    [177, 36, '#295677'], [177, 6, '#77dbff'], [137, 8, '#467fa4']]) {
+    p.beginPath();
+    p.arc(0, 0, r, 0, Math.PI * 2);
+    p.strokeStyle = color;
+    p.lineWidth = line;
+    p.stroke();
+  }
+  p.drawImage(glowSprite('#288cd9'), -145, -145, 290, 290);
+}
+
 function paintSectorLandmark(paint, theme, w, h) {
+  const art = layoutArt[state.run.activeSector.deckArt];
+  if (art) {
+    paint.save();
+    paint.translate((w - width) / 2, (h - height) / 2);
+    paint.globalAlpha = 0.42;
+    art.draw(paint);
+    paint.restore();
+    return;
+  }
   const landmark = sectorLandmarks.get(theme);
   if (!landmark) return;
   // Composite the entire landmark into the deck so its details share the same contrast.
@@ -20,9 +166,16 @@ function paintSectorLandmark(paint, theme, w, h) {
   surface.translate(originX, originY);
   landmark.draw(surface);
   paint.save();
-  paint.globalAlpha *= 0.48;
+  paint.globalAlpha *= 0.62;
   paint.drawImage(inset, (w - width) / 2 + landmark.x - originX,
     (h - height) / 2 + landmark.y - originY);
+  // The grate is on the stationary deck, outside the camera shake transform.
+  if (landmark.draw === drawFurnace) {
+    const r = landmark.radius;
+    paint.globalAlpha = landmark.power * 0.13;
+    paint.drawImage(glowSprite(landmark.color), (w - width) / 2 + landmark.x - r,
+      (h - height) / 2 + landmark.y - r, 2 * r, 2 * r);
+  }
   paint.restore();
 }
 
@@ -233,42 +386,83 @@ function drawHullBreach(paint) {
 function updateSectorLights(theme, animate) {
   sectorLights.length = 0;
   if (!welcome.hidden) return;
-  const landmark = sectorLandmarks.get(theme);
+  const landmark = state.run.activeSector.space?.light ?? layoutArt[state.run.activeSector.deckArt] ?? sectorLandmarks.get(theme);
   if (landmark) sectorLights.push(landmark);
-  for (const hazard of sectorState.hazards) {
+  for (const hazard of state.run.sectorState.hazards) {
     if (hazard.type !== 'electric' || hazard.phase < 3.8) continue;
-    const power = animate ? 0.77 + 0.19 * Math.sin(waveTime * 34) : 0.77;
+    const power = animate ? 0.77 + 0.19 * Math.sin(state.run.waveTime * 34) : 0.77;
     sectorLights.push({ x: hazard.x, y: hazard.y, radius: hazard.radius * 2.45, color: '#83e7ff', power });
+  }
+  if (!animate || !state.run.playing) return;
+  const boosting = state.player.dashTime > 0;
+  const offset = boosting ? 43 : 32;
+  sectorLights.push({
+    x: state.player.x - Math.cos(state.player.angle) * offset,
+    y: state.player.y - Math.sin(state.player.angle) * offset,
+    radius: boosting ? 145 : 96, color: exhaustColor(state.player.ship ?? ships.scout, boosting),
+    power: boosting ? 0.94 : 0.56 + 0.035 * Math.sin(state.run.runClock * 13),
+    owner: state.player, spill: 0.34
+  });
+  // Bound the cost of reflections during chain reactions.
+  let remaining = 8;
+  for (let i = state.run.shockwaves.length - 1; i >= 0 && remaining; i--) {
+    const wave = state.run.shockwaves[i];
+    if (wave.age < 0 || wave.age >= shockwaveDuration) continue;
+    sectorLights.push({
+      x: wave.x, y: wave.y, color: wave.color,
+      radius: Math.min(240, 85 + wave.radius * 1.4),
+      power: (wave.flash ? 1 : 0.76) * (1 - wave.age / shockwaveDuration) ** 2,
+      spill: 0.38
+    });
+    remaining--;
   }
 }
 
 function drawSectorLightSpill(animate) {
   ctx.save();
   for (const light of sectorLights) {
-    const isArc = light.color === '#83e7ff';
-    const flicker = animate && isArc ? 0.8 + 0.2 * Math.sin(waveTime * 27) : 1;
+    if (light.draw === drawFurnace) continue;
+    const isArc = !light.spill && light.color === '#83e7ff';
+    const flicker = animate && isArc ? 0.8 + 0.2 * Math.sin(state.run.waveTime * 27) : 1;
     drawGlow(light.x, light.y, light.radius, light.color,
-      light.power * flicker * (isArc ? 0.35 : 0.085));
+      light.power * flicker * (light.spill ?? (isArc ? 0.35 : 0.13)));
+  }
+  if (animate && state.run.playing) {
+    for (const enemy of state.run.enemies) {
+      drawGlow(enemy.x, enemy.y, enemy.radius * 3.6, enemy.color ?? coral, 0.15);
+    }
   }
   ctx.restore();
 }
 
-function sectorLightAt(x, y) {
+function sectorLightAt(x, y, ship) {
   let nearest = null;
   let amount = 0;
   for (const light of sectorLights) {
+    if (light.owner && light.owner === ship) continue;
     const intensity = Math.max(0, 1 - Math.hypot(x - light.x, y - light.y) / light.radius) * light.power;
     if (intensity <= amount) continue;
     nearest = light;
     amount = intensity;
   }
-  return nearest ? { x: nearest.x, y: nearest.y, color: nearest.color, amount } : null;
+  return nearest ? { x: nearest.x, y: nearest.y, color: nearest.color, amount,
+    furnace: nearest.draw === drawFurnace } : null;
 }
 
 function shipReflection(ship) {
-  const reflection = sectorLightAt(ship.x, ship.y);
+  const reflection = sectorLightAt(ship.x, ship.y, ship);
   if (!reflection) return null;
-  const direction = Math.atan2(reflection.y - ship.y, reflection.x - ship.x) - ship.angle;
+  const dx = reflection.x - ship.x;
+  const dy = reflection.y - ship.y;
+  if (reflection.furnace) {
+    // A broad emitter lights both sides near its centre. Rotate into hull space.
+    const spread = Math.sqrt(dx * dx + dy * dy + 48 * 48);
+    const c = Math.cos(ship.angle), s = Math.sin(ship.angle);
+    reflection.u = (dx * c + dy * s) / spread;
+    reflection.v = (dy * c - dx * s) / spread;
+    return reflection;
+  }
+  const direction = Math.atan2(dy, dx) - ship.angle;
   reflection.side = Math.round(direction / (Math.PI / 2)) & 3;
   return reflection;
 }
@@ -286,3 +480,5 @@ function drawCoverReflection(wall) {
     ctx.restore();
   }
 }
+
+export { prepareLights, sectorLandmarks, sectorLights, layoutArt, railPath, relayPath, paintSectorLandmark, updateSectorLights, drawSectorLightSpill, shipReflection, drawCoverReflection };

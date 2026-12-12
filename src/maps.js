@@ -1,4 +1,14 @@
-'use strict';
+import { state } from './state.js';
+import { height, arenaBounds, width, ctx } from './dom.js';
+import { arenaLayouts, droneTypes } from './registry.js';
+import { capturePoint, laserWidth } from './config.js';
+import { shuffled } from './progression.js';
+import { invalidateCoverNavigation, attackRay, damageEnemy } from './enemies.js';
+import { takeHit, coverIntersection, projectileIntersection } from './combat.js';
+import { spawnParticles, shakeScreen, effectsActive } from './effects.js';
+import { playSound } from './audio.js';
+import { drawAttackLane } from './render.js';
+import { spaceSectors } from './space-sectors.js';
 
 const sectorThemes = {
   lab: { deck: ['#223c47f2', '#14222cf1', '#101c27f5'], deckLight: '#70d4cf50', clouds: [[0.24, 0.28, 0.44, '#39728c88'], [0.65, 0.58, 0.36, '#247f7655'], [0.80, 0.20, 0.26, '#599ea146']], accent: '#a7f0d7', floor: ['#111e33', '#05080f'], wall: ['#577785', '#243945'] },
@@ -37,28 +47,28 @@ function extraSectors() {
     sector('Кольцевой перегон', 'foundry', 650, [
       arenaRect(445, 247, 480, 26), arenaRect(513, 525, 480, 26),
       arenaRect(445, 273, 26, 142), arenaRect(967, 382, 26, 143)
-    ], { hazards: [hazardCircle('belt', 690, 162, 86, { vx: 115, vy: 0 }),
+    ], { deckArt: 'rail', hazards: [hazardCircle('belt', 690, 162, 86, { vx: 115, vy: 0 }),
       hazardCircle('belt', 750, 628, 86, { vx: -115, vy: 0 })] }),
     sector('Лабиринт ретрансляторов', 'lab', 390, [
       arenaRect(295, 101, 28, 437), arenaRect(540, 293, 28, 404),
       arenaRect(873, 110, 28, 397), arenaRect(1120, 291, 28, 415)
-    ], { hazards: [hazardCircle('slow', 452, 190, 86), hazardCircle('slow', 998, 585, 92)],
+    ], { deckArt: 'relay', hazards: [hazardCircle('slow', 452, 190, 86), hazardCircle('slow', 998, 585, 92)],
       difficulty: 'Повышенная', reward: 1 }),
     sector('Разлом', 'nebula', 610, [
       arenaRect(248, 164, 34, 400), arenaRect(685, 230, 430, 30),
       arenaRect(1010, 490, 28, 170), arenaRect(1170, 520, 175, 30)
-    ], { hazards: [hazardCircle('teleport', 442, 218, 37, { exit: 1 }),
+    ], { deckArt: 'rift', hazards: [hazardCircle('teleport', 442, 218, 37, { exit: 1 }),
       hazardCircle('teleport', 1180, 384, 37, { exit: 0 }), hazardCircle('meteor', 725, 385, 73)],
       difficulty: 'Повышенная', reward: 1 }),
     sector('Склад', 'foundry', 405, [
       { ...arenaRect(396, 273, 32, 235), health: 6 },
       { ...arenaRect(990, 289, 32, 212), health: 6 }
-    ], { procedural: true, hazards: [hazardCircle('barrel', 470, 240, 66),
+    ], { deckArt: 'cargo', procedural: true, hazards: [hazardCircle('barrel', 470, 240, 66),
       hazardCircle('barrel', 956, 552, 66)], difficulty: 'Повышенная', reward: 1 }),
     sector('Реактор', 'lab', 635, [
       arenaRect(280, 245, 196, 25), arenaRect(964, 245, 196, 25),
       arenaRect(300, 555, 165, 25), arenaRect(975, 555, 165, 25)
-    ], { hazards: [hazardCircle('electric', 480, 408, 76), hazardCircle('turret', 960, 408, 90)],
+    ], { deckArt: 'core', hazards: [hazardCircle('electric', 480, 408, 76), hazardCircle('turret', 960, 408, 90)],
       door: arenaRect(704, 183, 32, 95), objective: 'capture', difficulty: 'Высокая', reward: 2 })
   ];
 }
@@ -67,7 +77,12 @@ const sectorRepeatWindow = 4;
 
 function sectorChoices(history, random) {
   const recent = new Set(history.slice(-sectorRepeatWindow));
-  return shuffled(arenaLayouts, random).filter((map) => !recent.has(map)).slice(0, 3);
+  const available = shuffled(arenaLayouts, random).filter(map => !recent.has(map));
+  const picks = available.slice(0, 3);
+  if (picks.every(map => Boolean(map.space) === Boolean(picks[0].space))) {
+    picks[2] = available.find(map => Boolean(map.space) !== Boolean(picks[0].space));
+  }
+  return picks;
 }
 
 function clearPoint(point, walls, radius) {
@@ -130,8 +145,8 @@ function getSectorMotion(dt) {
   let dx = 0;
   let dy = 0;
   let speed = 1;
-  for (const hazard of sectorState.hazards) {
-    if (Math.hypot(player.x - hazard.x, player.y - hazard.y) > hazard.radius) continue;
+  for (const hazard of state.run.sectorState.hazards) {
+    if (Math.hypot(state.player.x - hazard.x, state.player.y - hazard.y) > hazard.radius) continue;
     if (hazard.type === 'slow') speed = 0.55;
     if (hazard.type === 'belt') {
       dx += hazard.vx * dt;
@@ -142,44 +157,44 @@ function getSectorMotion(dt) {
 }
 
 function updateSector(dt, dashing) {
-  const state = sectorState;
-  if (state.teleportExit && Math.hypot(player.x - state.teleportExit.x, player.y - state.teleportExit.y) >
-      player.radius + state.teleportExit.radius) state.teleportExit = null;
-  if (state.door) {
-    const index = cover.indexOf(state.door);
-    const closed = waveTime % 6 >= 3 && waveTime % 6 < 5.2;
+  const localState = state.run.sectorState;
+  if (localState.teleportExit && Math.hypot(state.player.x - localState.teleportExit.x, state.player.y - localState.teleportExit.y) >
+      state.player.radius + localState.teleportExit.radius) localState.teleportExit = null;
+  if (localState.door) {
+    const index = state.run.cover.indexOf(localState.door);
+    const closed = state.run.waveTime % 6 >= 3 && state.run.waveTime % 6 < 5.2;
     if (!closed && index !== -1) {
-      cover.splice(index, 1);
+      state.run.cover.splice(index, 1);
       invalidateCoverNavigation();
     }
-    if (closed && index === -1 && [player, ...enemies].every((entity) =>
-      clearPoint(entity, [state.door], entity.radius + 2))) {
-      cover.push(state.door);
+    if (closed && index === -1 && [state.player, ...state.run.enemies].every((entity) =>
+      clearPoint(entity, [localState.door], entity.radius + 2))) {
+      state.run.cover.push(localState.door);
       invalidateCoverNavigation();
     }
   }
-  for (const hazard of state.hazards) {
-    const inside = Math.hypot(player.x - hazard.x, player.y - hazard.y) <= player.radius + hazard.radius;
-    if (hazard.type === 'teleport' && inside && !state.teleportExit) {
-      const exit = state.hazards[hazard.exit];
-      player.x = exit.x;
-      player.y = exit.y;
-      state.teleportExit = exit;
+  for (const hazard of localState.hazards) {
+    const inside = Math.hypot(state.player.x - hazard.x, state.player.y - hazard.y) <= state.player.radius + hazard.radius;
+    if (hazard.type === 'teleport' && inside && !localState.teleportExit) {
+      const exit = localState.hazards[hazard.exit];
+      state.player.x = exit.x;
+      state.player.y = exit.y;
+      localState.teleportExit = exit;
     }
     const previous = hazard.phase;
     hazard.phase = (previous + dt) % 4.8;
     if (hazard.type === 'turret' && (hazard.angle === undefined || previous < 3.08)) {
-      hazard.angle = Math.atan2(player.y - hazard.y, player.x - hazard.x);
+      hazard.angle = Math.atan2(state.player.y - hazard.y, state.player.x - hazard.x);
     }
     const activated = previous < 3.8 && hazard.phase >= 3.8;
     if (activated && hazard.type === 'turret') {
-      beams.push({ ...attackRay(hazard, 0, laserWidth / 2), life: 0.19, hit: false });
+      state.run.beams.push({ ...attackRay(hazard, 0, laserWidth / 2), life: 0.19, hit: false });
     }
     if (activated && hazard.type === 'meteor') {
-      shockwaves.push({ x: hazard.x, y: hazard.y, radius: hazard.radius, color: '#ffac78', age: 0, flash: true, essential: true });
+      state.run.shockwaves.push({ x: hazard.x, y: hazard.y, radius: hazard.radius, color: '#ffac78', age: 0, flash: true, essential: true });
     }
     const dangerous = (activated && hazard.type === 'meteor') || (hazard.type === 'electric' && hazard.phase >= 3.8);
-    if (inside && dangerous && !dashing && invulnerable <= 0 && !takeHit()) return false;
+    if (inside && dangerous && !dashing && state.player.invulnerable <= 0 && !takeHit()) return false;
   }
   return true;
 }
@@ -188,22 +203,22 @@ function hitSectorObject(bullet, time, dx, dy) {
   if (time === Infinity) return;
   const x = bullet.x + dx * time;
   const y = bullet.y + dy * time;
-  const wall = cover.find((part) => part.health !== undefined && !clearPoint({ x, y }, [part], bullet.radius + 0.01));
+  const wall = state.run.cover.find((part) => part.health !== undefined && !clearPoint({ x, y }, [part], bullet.radius + 0.01));
   if (wall) damageCover(wall, bullet.damage, x, y);
 }
 
 function damageCover(wall, damage, x, y) {
-  if (wall.generator !== undefined && wall.generator !== mission?.cleared) return;
+  if (wall.generator !== undefined && wall.generator !== state.run.mission?.cleared) return;
   wall.health -= damage;
   if (wall.health > 0) return;
-  if (wall.generator !== undefined) mission.cleared++;
-  cover.splice(cover.indexOf(wall), 1);
+  if (wall.generator !== undefined) state.run.mission.cleared++;
+  state.run.cover.splice(state.run.cover.indexOf(wall), 1);
   invalidateCoverNavigation();
-  shockwaves.push({ x, y, radius: 54, color: '#ffc278', age: 0 });
+  state.run.shockwaves.push({ x, y, radius: 54, color: '#ffc278', age: 0 });
 }
 
 function blastSectorObjects(x, y, radius, damage) {
-  for (const hazard of sectorState.hazards) {
+  for (const hazard of state.run.sectorState.hazards) {
     if (hazard.type !== 'barrel' || hazard.detonated) continue;
     const dx = hazard.x - x;
     const dy = hazard.y - y;
@@ -214,8 +229,8 @@ function blastSectorObjects(x, y, radius, damage) {
   }
 
   const impacts = [];
-  for (const wall of cover) {
-    if (wall.health === undefined || (wall.generator !== undefined && wall.generator !== mission?.cleared)) continue;
+  for (const wall of state.run.cover) {
+    if (wall.health === undefined || (wall.generator !== undefined && wall.generator !== state.run.mission?.cleared)) continue;
     const hitX = Math.max(wall.x, Math.min(x, wall.x + wall.width));
     const hitY = Math.max(wall.y, Math.min(y, wall.y + wall.height));
     const dx = hitX - x;
@@ -230,7 +245,7 @@ function blastSectorObjects(x, y, radius, damage) {
 function barrelIntersection(bullet, moveX, moveY, extent) {
   let hit;
   let time = extent;
-  for (const hazard of sectorState.hazards) {
+  for (const hazard of state.run.sectorState.hazards) {
     if (hazard.type !== 'barrel' || hazard.detonated) continue;
     const contact = projectileIntersection(bullet, barrelBody, hazard.x, hazard.y, moveX, moveY);
     if (contact >= time) continue;
@@ -242,11 +257,11 @@ function barrelIntersection(bullet, moveX, moveY, extent) {
 
 function explodeBarrel(hazard) {
   hazard.detonated = true;
-  shockwaves.push({ x: hazard.x, y: hazard.y, radius: hazard.radius, color: '#ffc278', age: 0, flash: true, essential: true });
+  state.run.shockwaves.push({ x: hazard.x, y: hazard.y, radius: hazard.radius, color: '#ffc278', age: 0, flash: true, essential: true });
   spawnParticles(hazard.x, hazard.y, '#ffc278', 19);
   playSound('explosion', hazard.x);
   shakeScreen(6);
-  for (const enemy of enemies) {
+  for (const enemy of state.run.enemies) {
     const x = enemy.x - hazard.x;
     const y = enemy.y - hazard.y;
     if (Math.hypot(x, y) <= hazard.radius + enemy.radius &&
@@ -258,7 +273,7 @@ function explodeBarrel(hazard) {
 
 function drawSector() {
   ctx.save();
-  for (const hazard of sectorState.hazards) {
+  for (const hazard of state.run.sectorState.hazards) {
     if (hazard.detonated) continue;
     const hot = hazard.phase >= 3.8;
     const warning = hazard.type === 'meteor' && hazard.phase >= 2.4 && !hot;
@@ -275,8 +290,8 @@ function drawSector() {
     ctx.globalAlpha = 0.85;
     drawHazardCore(hazard, hot);
   }
-  const door = sectorState.door;
-  if (door && !cover.includes(door)) {
+  const door = state.run.sectorState.door;
+  if (door && !state.run.cover.includes(door)) {
     ctx.fillStyle = '#789e8e91';
     const { x, y, width: w, height: h } = door;
     if (w < h) {
@@ -292,7 +307,7 @@ function drawSector() {
 
 function drawSectorWarnings() {
   ctx.save();
-  for (const hazard of sectorState.hazards) {
+  for (const hazard of state.run.sectorState.hazards) {
     const { x, y, radius, phase, type } = hazard;
     if (phase >= 3.8) continue;
     if (type === 'turret' && phase >= 2.9) {
@@ -318,13 +333,12 @@ function drawSectorWarnings() {
   ctx.restore();
 }
 
-let barrelSprite;
 
 function getBarrelSprite() {
-  if (barrelSprite) return barrelSprite;
-  barrelSprite = document.createElement('canvas');
-  barrelSprite.width = barrelSprite.height = 40;
-  const paint = barrelSprite.getContext('2d');
+  if (state.runtime.barrelSprite) return state.runtime.barrelSprite;
+  state.runtime.barrelSprite = document.createElement('canvas');
+  state.runtime.barrelSprite.width = state.runtime.barrelSprite.height = 40;
+  const paint = state.runtime.barrelSprite.getContext('2d');
   const steel = paint.createLinearGradient(8, 0, 32, 0);
   steel.addColorStop(0, '#4b3027');
   steel.addColorStop(0.38, '#ce9664');
@@ -345,12 +359,12 @@ function getBarrelSprite() {
   paint.lineTo(14, 24);
   paint.closePath();
   paint.fill();
-  return barrelSprite;
+  return state.runtime.barrelSprite;
 }
 
 function drawHazardCore(hazard, hot) {
   const { x, y, type, radius } = hazard;
-  const time = effectsActive() ? waveTime : 0;
+  const time = effectsActive() ? state.run.waveTime : 0;
   ctx.save();
   ctx.translate(x, y);
   if (type === 'barrel') {
@@ -431,6 +445,8 @@ function makeArenaLayouts(height, wallThickness) {
           { x: 1272, y: 460, width: wallThickness, height: 115 },
           { x: 430, y: 310, width: 250, height: wallThickness },
           { x: 760, y: 480, width: 250, height: wallThickness }
-        ]), ...extraSectors()
+        ]), ...extraSectors(), ...spaceSectors()
     ];
 }
+
+export { sectorThemes, arenaRect, hazardCircle, clampArenaX, sector, sectorRepeatWindow, sectorChoices, clearPoint, prepareSector, getSectorMotion, hitSectorObject, blastSectorObjects, barrelIntersection, explodeBarrel, drawSectorWarnings, makeArenaLayouts };

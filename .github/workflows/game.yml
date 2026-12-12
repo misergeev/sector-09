@@ -1,0 +1,23 @@
+name: Game checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  game:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node build.cjs --check
+      - run: node build.cjs --site
+      - run: node tests/balance-report.cjs
+      - run: node tests/pure.mjs
+      - run: node tests/rules.cjs
+      - run: node tests/backups.cjs
+      - run: node tests/campaign.cjs
+      - run: node tests/grazing-shots.cjs
+      - run: node tests/browser-smoke.cjs
+        env:
+          SECTOR_SITE: dist

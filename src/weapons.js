@@ -1,4 +1,12 @@
-'use strict';
+import { state } from './state.js';
+import { damageEnemy, applyStatus } from './enemies.js';
+import { fireInterval } from './upgrades.js';
+import { playSound } from './audio.js';
+import { clampArenaX, barrelIntersection, explodeBarrel, hitSectorObject, blastSectorObjects } from './maps.js';
+import { height, arenaBounds } from './dom.js';
+import { droneTypes } from './registry.js';
+import { coverIntersection, projectileIntersection, clearDefeatedEnemies } from './combat.js';
+import { hitEffect, shotFlash, spawnParticles } from './effects.js';
 
 function createPool(create, capacity) {
   const free = [];
@@ -54,15 +62,15 @@ function projectileWeapon({ name, color, description, cooldown = 1, speed = 1, r
         hitsLeft: this.targets(build), trailHead: 0, trailCount: 0, trailTimer: 0,
         bounces: (build.bounces ?? 0) + bounces, fuse, fireTime: 0.07
       });
-      bullets.push(bullet);
+      state.run.bullets.push(bullet);
       return bullet;
     },
     onHit(bullet, enemy, x, y) {
       const amount = bullet.damage + bullet.hitEnemies.size;
       damageEnemy(enemy, amount, x, y, bullet.angle);
       bullet.hitEnemies.add(enemy);
-      if (status) applyStatus(enemy, status, statusTime * (build.statusDuration ?? 1));
-      if (build.poison) applyStatus(enemy, 'poison', 2.1 * build.statusDuration);
+      if (status) applyStatus(enemy, status, statusTime * (state.player.build.statusDuration ?? 1));
+      if (state.player.build.poison) applyStatus(enemy, 'poison', 2.1 * state.player.build.statusDuration);
       impact?.(bullet, enemy, x, y);
       bullet.hitsLeft--;
     }
@@ -120,59 +128,58 @@ const weapons = {
   }
 };
 
-const playerBeam = { x: 0, y: 0, endX: 0, endY: 0, heat: 0, visible: false, overheated: false, charge: 0 };
 const beamContacts = [];
 const beamProbe = { x: 0, y: 0, radius: 4 };
 
 function resetPlayerBeam() {
-  playerBeam.heat = playerBeam.charge = 0;
-  playerBeam.visible = playerBeam.overheated = false;
+  state.player.beam.heat = state.player.beam.charge = 0;
+  state.player.beam.visible = state.player.beam.overheated = false;
 }
 
 function stepBeam(dt, held) {
-  playerBeam.visible = false;
-  if (!held || playerBeam.overheated) {
-    playerBeam.heat = Math.max(0, playerBeam.heat - dt * 0.65);
-    if (playerBeam.heat <= 0.23) playerBeam.overheated = false;
+  state.player.beam.visible = false;
+  if (!held || state.player.beam.overheated) {
+    state.player.beam.heat = Math.max(0, state.player.beam.heat - dt * 0.65);
+    if (state.player.beam.heat <= 0.23) state.player.beam.overheated = false;
     return;
   }
 
-  const interval = fireInterval(build);
-  playerBeam.charge += dt;
-  const tick = playerBeam.charge >= interval;
+  const interval = fireInterval(state.player.build);
+  state.player.beam.charge += dt;
+  const tick = state.player.beam.charge >= interval;
   if (tick) {
-    playerBeam.charge -= interval;
-    playerBeam.heat = Math.min(1, playerBeam.heat + weapons.beam.heatPerTick);
-    playerBeam.overheated = playerBeam.heat >= 1;
-    playSound('beam', player.x);
+    state.player.beam.charge -= interval;
+    state.player.beam.heat = Math.min(1, state.player.beam.heat + weapons.beam.heatPerTick);
+    state.player.beam.overheated = state.player.beam.heat >= 1;
+    playSound('beam', state.player.x);
   }
   traceBeam(tick);
 }
 
 function traceBeam(tick) {
   const weapon = weapons.beam;
-  const ax = Math.cos(player.angle);
-  const ay = Math.sin(player.angle);
-  const x = clampArenaX(player.x + ax * 22);
-  const y = Math.max(0, Math.min(height, player.y + ay * 22));
+  const ax = Math.cos(state.player.angle);
+  const ay = Math.sin(state.player.angle);
+  const x = clampArenaX(state.player.x + ax * 22);
+  const y = Math.max(0, Math.min(height, state.player.y + ay * 22));
   const dx = ax * 460;
   const dy = ay * 460;
   beamProbe.x = x;
   beamProbe.y = y;
-  beamProbe.radius = build.bulletRadius + 1;
+  beamProbe.radius = state.player.build.bulletRadius + 1;
   const edge = arenaContact({ x, y, radius: 0 }, dx, dy)?.time ?? Infinity;
   const wall = coverIntersection(x, y, dx, dy, beamProbe.radius);
   const barrel = barrelIntersection(beamProbe, dx, dy, Math.min(edge, wall));
   const limit = barrel?.time ?? Math.min(edge, wall);
   let end = Math.min(1, limit);
   beamContacts.length = 0;
-  for (const enemy of enemies) {
+  for (const enemy of state.run.enemies) {
     if (enemy.health <= 0 || enemy.entryTimer > 0) continue;
     const time = projectileIntersection(beamProbe, enemy, enemy.x, enemy.y, dx, dy);
     if (time < limit) beamContacts.push({ enemy, time });
   }
   if (beamContacts.length > 1) beamContacts.sort((a, b) => a.time - b.time);
-  let hitsLeft = weapon.targets(build);
+  let hitsLeft = weapon.targets(state.player.build);
   for (const { enemy, time } of beamContacts) {
     const impactX = x + dx * time;
     const impactY = y + dy * time;
@@ -180,13 +187,15 @@ function traceBeam(tick) {
     if (defense?.blocks?.(enemy, impactX - enemy.x, impactY - enemy.y, 0)) {
       if (tick) {
         defense.onBeamBlock?.(enemy);
-        hitEffect(enemy, 0, impactX, impactY, player.angle);
+        hitEffect(enemy, 0, impactX, impactY, state.player.angle);
+        shotFlash(impactX, impactY, state.player.angle, weapon, 'shield');
       }
       hitsLeft = 0;
     } else {
       if (tick) {
-        damageEnemy(enemy, weapon.damage(build), impactX, impactY);
-        if (build.poison) applyStatus(enemy, 'poison', 2.1 * build.statusDuration);
+        damageEnemy(enemy, weapon.damage(state.player.build), impactX, impactY);
+        shotFlash(impactX, impactY, state.player.angle, weapon, 'impact');
+        if (state.player.build.poison) applyStatus(enemy, 'poison', 2.1 * state.player.build.statusDuration);
       }
       hitsLeft--;
     }
@@ -198,22 +207,22 @@ function traceBeam(tick) {
   if (tick) {
     if (hitsLeft > 0) {
       if (barrel) explodeBarrel(barrel.hit);
-      else if (wall < edge) hitSectorObject({ ...beamProbe, damage: weapon.damage(build) }, wall, dx, dy);
+      else if (wall < edge) hitSectorObject({ ...beamProbe, damage: weapon.damage(state.player.build) }, wall, dx, dy);
     }
     clearDefeatedEnemies();
   }
   beamContacts.length = 0;
-  Object.assign(playerBeam, { x, y, endX: x + dx * end, endY: y + dy * end, visible: true });
+  Object.assign(state.player.beam, { x, y, endX: x + dx * end, endY: y + dy * end, visible: true });
 }
 
 function detonateGrenade(grenade) {
   const { x, y, damage, weapon } = grenade;
   const radius = 84 + (grenade.radius - 3) * 2;
-  shockwaves.push({ x, y, radius, age: 0, color: weapon.color, essential: true, flash: true });
+  state.run.shockwaves.push({ x, y, radius, age: 0, color: weapon.color, essential: true, flash: true });
   spawnParticles(x, y, weapon.color, 16);
   spawnParticles(x, y, weapon.color, 6, undefined, true);
   playSound('explosion', x);
-  for (const enemy of enemies) {
+  for (const enemy of state.run.enemies) {
     const dx = enemy.x - x;
     const dy = enemy.y - y;
     const distance = Math.hypot(dx, dy);
@@ -221,7 +230,7 @@ function detonateGrenade(grenade) {
         droneTypes[enemy.type]?.blocks?.(enemy, -dx, -dy, 0)) continue;
     const falloff = distance > radius * 0.55 ? 2 : 0;
     damageEnemy(enemy, Math.max(1, damage - falloff), enemy.x, enemy.y, Math.atan2(dy, dx));
-    if (build.poison) applyStatus(enemy, 'poison', 2.1 * build.statusDuration);
+    if (state.player.build.poison) applyStatus(enemy, 'poison', 2.1 * state.player.build.statusDuration);
   }
   blastSectorObjects(x, y, radius, damage);
   clearDefeatedEnemies();
@@ -251,7 +260,7 @@ function bounceAtArena(bullet, dx, dy, contact) {
 function steerRocket(bullet, dt) {
   let nearest = 380;
   let heading = bullet.angle;
-  for (const enemy of enemies) {
+  for (const enemy of state.run.enemies) {
     if (bullet.hitEnemies.has(enemy)) continue;
     const x = enemy.x - bullet.x;
     const y = enemy.y - bullet.y;
@@ -274,7 +283,7 @@ function arcImpact(bullet, enemy) {
 function chainLightning(enemy, radius) {
   let target;
   let shortest = radius;
-  for (const other of enemies) {
+  for (const other of state.run.enemies) {
     if (other === enemy || other.health <= 0 || other.type === 'boss') continue;
     const dx = other.x - enemy.x;
     const dy = other.y - enemy.y;
@@ -285,8 +294,8 @@ function chainLightning(enemy, radius) {
   }
   if (!target) return;
   damageEnemy(target, 1, target.x, target.y);
-  applyStatus(target, 'stun', 0.25 * (build.statusDuration ?? 1));
-  arcs.push({ x: enemy.x, y: enemy.y, endX: target.x, endY: target.y, life: 0.15 });
+  applyStatus(target, 'stun', 0.25 * (state.player.build.statusDuration ?? 1));
+  state.run.arcs.push({ x: enemy.x, y: enemy.y, endX: target.x, endY: target.y, life: 0.15 });
 }
 
 function ricochet(bullet, contact, dx, dy) {
@@ -294,7 +303,7 @@ function ricochet(bullet, contact, dx, dy) {
   const radius = bullet.radius;
   const x = bullet.x + dx * contact;
   const y = bullet.y + dy * contact;
-  for (const wall of cover) {
+  for (const wall of state.run.cover) {
     const left = wall.x - radius;
     const right = wall.x + wall.width + radius;
     const top = wall.y - radius;
@@ -315,28 +324,29 @@ function ricochet(bullet, contact, dx, dy) {
   return false;
 }
 
-const firePatches = [];
 const firePatchRadius = 22;
 const firePatchLifetime = 1.15;
 
 function leaveFirePatch(x, y, angle) {
-  if (firePatches.length >= 44) firePatches.shift();
-  firePatches.push({ x, y, angle, life: firePatchLifetime });
+  if (state.run.firePatches.length >= 44) state.run.firePatches.shift();
+  state.run.firePatches.push({ x, y, angle, life: firePatchLifetime });
 }
 
 function updateFirePatches(dt) {
-  for (let i = firePatches.length - 1; i >= 0; i--) {
-    const patch = firePatches[i];
+  for (let i = state.run.firePatches.length - 1; i >= 0; i--) {
+    const patch = state.run.firePatches[i];
     patch.life -= dt;
     if (patch.life <= 0) {
-      firePatches.splice(i, 1);
+      state.run.firePatches.splice(i, 1);
       continue;
     }
-    for (const enemy of enemies) {
+    for (const enemy of state.run.enemies) {
       if (enemy.type !== 'boss' && Math.hypot(enemy.x - patch.x, enemy.y - patch.y) < enemy.radius + firePatchRadius &&
           coverIntersection(patch.x, patch.y, enemy.x - patch.x, enemy.y - patch.y) === Infinity) {
-        applyStatus(enemy, 'burn', 1.1 * build.statusDuration);
+        applyStatus(enemy, 'burn', 1.1 * state.player.build.statusDuration);
       }
     }
   }
 }
+
+export { enemyShotPool, particlePool, releaseBullet, drainPool, weapons, resetPlayerBeam, arenaContact, bounceAtArena, chainLightning, ricochet, firePatchLifetime, leaveFirePatch, updateFirePatches };

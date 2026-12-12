@@ -1,4 +1,7 @@
-'use strict';
+import { belowLimit } from './rules.js';
+import { state } from './state.js';
+import { weapons } from './weapons.js';
+import { maxShield, dashSpeed, dashDuration } from './config.js';
 
 function defineUpgrade(name, description, stat, apply, limit = Infinity) {
   return { name, description, stat, apply, limit };
@@ -8,11 +11,14 @@ function defineTradeoff(name, benefit, cost, apply, limit, comparison) {
   return { ...defineUpgrade(name, null, benefit, apply, limit), cost, comparison };
 }
 
-const weaponRewards = Object.entries(weapons).filter(([, weapon]) => weapon.description)
-  .map(([weapon, { description }]) => ({
-  ...defineUpgrade(weapons[weapon].name, description, 'weapon', (b) => { b.weapon = weapon; }),
-  weapon
-}));
+let weaponRewards;
+function prepareRewards() {
+  weaponRewards = Object.entries(weapons).filter(([, weapon]) => weapon.description)
+    .map(([weapon, { description }]) => ({
+    ...defineUpgrade(weapons[weapon].name, description, 'weapon', (b) => { b.weapon = weapon; }),
+    weapon
+  }));
+}
 
 const heavyCharges = defineTradeoff('Тяжёлые заряды', 'damage', 'cooldown', (b) => {
   b.damage++;
@@ -142,3 +148,6 @@ function improvesBuild(upgrade, current) {
   return readStat(current) !== readStat(next);
 }
 
+
+
+export { prepareRewards, weaponRewards, upgrades, starterUpgrades, bossMechanics, rareUpgrades, defensiveStats, upgradeNumber, upgradeDelta, fireInterval, upgradeStats, improvesBuild, belowLimit };

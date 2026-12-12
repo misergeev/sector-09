@@ -1,17 +1,8 @@
 'use strict';
 
 const assert = require('assert').strict;
-const fs = require('fs');
-const path = require('path');
 const vm = require('vm');
-
-const gamePath = path.join(__dirname, '..', 'index.html');
-const html = fs.readFileSync(gamePath, 'utf8');
-const gameScripts = Array.from(html.matchAll(/<script(?: src="([^"]+)")?>([\s\S]*?)<\/script>/g), ([, src, code]) => {
-  const filename = src ? path.join(path.dirname(gamePath), src) : gamePath;
-  return new vm.Script(src ? fs.readFileSync(filename, 'utf8') : code, { filename });
-});
-assert(gameScripts.length, 'В index.html не найдены игровые скрипты');
+const gameScripts = [new vm.Script(require('./source.cjs'))];
 
 const noop = () => {};
 const gradient = () => ({ addColorStop: noop });
@@ -117,6 +108,209 @@ function checkMechanic(name, script) {
   assert(runScenario(120, `const passed = (() => { ${script} })();`, 'passed'), name);
   console.log(`✓ ${name}`);
 }
+
+checkMechanic('Перехватчик предупреждает о рывке и сохраняет курс после уклонения', `
+  modeSelect.value = 'campaign';
+  sortie = 1;
+  startRound();
+  cover = [];
+  const ship = enterDrone('interceptor', 0, .5, 1);
+  Object.assign(ship, { x: 400, y: 300, cooldown: 0, entryTimer: 0 });
+  updateInterceptor(ship, 180, 0, .01);
+  drawEnemy(ship);
+  if (!ship.charge || ship.x !== 400 || ship.fleet !== fleets.swift) return false;
+  updateInterceptor(ship, 0, 180, .39);
+  updateInterceptor(ship, 0, 180, .05);
+  return ship.x > 400 + ship.speed * .1 && ship.y === 300;
+`);
+
+checkMechanic('Литейный союз снижает лобовой урон и ремонтирует только в радиусе связи', `
+  modeSelect.value = 'campaign';
+  sortie = 6;
+  startRound();
+  cover = [];
+  enemies.length = 0;
+  const tank = enterDrone('armored', 0, .5, 1);
+  const drone = enterDrone('healer', 0, .5, 1);
+  Object.assign(tank, { x: 500, y: 300, entryTimer: 0 });
+  Object.assign(drone, { x: 280, y: 300, entryTimer: 0 });
+  damageEnemy(tank, 1, 510, 300, Math.PI);
+  damageEnemy(tank, 1, 490, 300, 0);
+  updateSupport(drone, -200, 0, .1);
+  if (tank.health !== tank.maxHealth - 1.5 || drone.x <= 280 || drone.supportTarget) return false;
+  drone.x = 410;
+  updateSupport(drone, -200, 0, .1);
+  drawEnemy(drone);
+  drawEnemy(tank);
+  return drone.supportTarget === tank && tank.health > tank.maxHealth - 1.5;
+`);
+
+checkMechanic('Кампания открывает обе ветки, сохраняет 25 миссий и не повторяет награды', `
+  modeSelect.value = 'campaign';
+  if (flightOpen(2) || flightOpen(25) || readCampaign([4, 5, 25]).length) return false;
+  for (let n = 1; n <= 25; n++) {
+    sortie = n;
+    if (!flightOpen(n)) return false;
+    startRound();
+    const info = flightInfo();
+    if (activeSector !== info.layout || bossPending !== (info.goal === 'boss') ||
+        (wave.objective ?? (bossPending ? 'boss' : 'clear')) !== info.goal) return false;
+    if (bossPending) {
+      unspawned = 0;
+      stepObjective(0, false);
+      if (enemies.length !== 1 || enemies[0].variant !== (n === 25 ? motherShip : bossVariants[info.index])) return false;
+      defeatWithChain(0);
+      hitStop = 0;
+    }
+    if (mission?.route) {
+      if (mission.route.length !== 3) return false;
+      for (let i=0;i<8 && mission.cleared<3;i++) {
+        const point = routeTarget(mission);
+        player.x=point.x; player.y=point.y;
+        dashTime=0.1;
+        if (mission.cleared === 2 && (mission.id !== 'haul' || mission.returning)) break;
+        stepMission(2);
+      }
+      mission.progress=2;
+    }
+    if (mission?.id === 'defend') mission.time = 0;
+    if (mission?.id === 'race') {
+      mission.collected = mission.crystals.length;
+      player.x = mission.exit.x; player.y = mission.exit.y;
+    }
+    if (mission?.id === 'generators') mission.cleared = mission.generators.length;
+    unspawned = 0;
+    objectiveTime = objectiveDuration;
+    const before = hangar.credits;
+    stepObjective(0, false);
+    if (!runEnded || hangar.credits !== before + info.credits || loadHangar().completed.length !== n) return false;
+    if (n === 2 && !flightOpen(4)) return false;
+    if (n === 1) {
+      startRound(); finishLevel();
+      if (hangar.credits !== before + info.credits) return false;
+    }
+  }
+  return hangar.completed.length === 25;
+`);
+
+checkMechanic('Ветки покупаются последовательно и не влияют на ежедневный режим', `
+  hangar.credits = 104;
+  if (buyShipRank('scout', 0, 1) || buyShipRank('heavy', 0, 0)) return false;
+  for (const branch of [1, 0]) for (let tier = 0; tier < 3; tier++) {
+    if (!buyShipRank('scout', branch, tier) || buyShipRank('scout', branch, tier)) return false;
+  }
+  startRound();
+  if (shield !== 3 || build.speed !== 290 || build.pierce !== 1 || hangar.credits !== 0 ||
+      loadHangar().ranks.scout.join() !== '3,3' || shipStats(ships.heavy).speed !== 235) return false;
+  modeSelect.value = 'daily';
+  startRound();
+  return shield === 1 && build.speed === 275 && build.pierce === 0 && build.dashRange === 1;
+`);
+
+checkMechanic('Модули закреплены за корпусом, комплекты действуют только в паре и вне ежедневного режима', `
+  writeSave('sector-09-hangar', { modules: ['injector','capacitor','plating','fake'],
+    equipment: { scout: {drive:'injector',core:'capacitor'}, heavy: {drive:'plating',core:'ionizer'} } });
+  Object.assign(hangar, loadHangar());
+  if (hangar.modules.length !== 3 || Object.keys(hangar.equipment.heavy).length) return false;
+  startRound();
+  if (build.speed !== 295 || build.dashRange !== 1.2 || Math.abs(build.dashCooldown - 2.2) > 1e-6) return false;
+  modeSelect.value = 'daily';
+  startRound();
+  if (build.speed !== 275 || build.dashRange !== 1 || build.dashCooldown !== 2.4) return false;
+  const slots = hangar.equipment.scout;
+  slots.core = 'plating';
+  if (shipStats(ships.scout).dashRange !== 1 || shipStats(ships.scout).shield !== 2) return false;
+  slots.drive = 'damper';
+  if (shipStats(ships.scout).shieldPerLevel !== 1) return false;
+  slots.drive = 'accelerator';
+  slots.core = 'ionizer';
+  return shipStats(ships.scout).pierce === 1 && shipStats(ships.heavy).pierce === 0;
+`);
+
+checkMechanic('Шторм оглушает ближнюю цель, Эгида перехватывает только близкие снаряды', `
+  hangar.activeShip = 'storm';
+  startRound();
+  cover = [];
+  enemies.push({x:player.x+80,y:player.y,health:2},{x:player.x+240,y:player.y,health:2});
+  finishShipDash();
+  drawPlayer();
+  if (enemies[0].statuses?.stun.remaining !== 0.65 || enemies[1].statuses) return false;
+  hangar.activeShip = 'aegis';
+  startRound();
+  for (const dx of [80,240]) enemyShots.push(Object.assign(enemyShotPool.acquire(),
+    {x:player.x+dx,y:player.y,vx:0,vy:0,radius:5}));
+  finishShipDash();
+  drawPlayer();
+  return enemyShots.length === 1 && enemyShots[0].x === player.x+240 && invulnerable === 0.35;
+`);
+
+checkMechanic('Развитые способности действуют в бою и не суммируются заново при смене сектора', `
+  for (const ship of Object.values(ships)) {
+    hangar.activeShip = ship.hull;
+    hangar.ranks[ship.hull] = [3,3];
+    startRound();
+    startLevel();
+    if (ship.hull === 'phantom') {
+      startDash();
+      if (Math.abs(invulnerable - dashDuration - 0.85) > 1e-6) return false;
+    }
+    if (ship.hull === 'frost') {
+      cover = [];
+      enemies.push({x: 945, y: 405, health: 2});
+      finishShipDash();
+      if (enemies[0].statuses?.slow.remaining !== 2.5) return false;
+    }
+    if (ship.hull === 'pulsar') {
+      finishShipDash();
+      if (bullets.length !== 14) return false;
+    }
+    if (ship.hull === 'phoenix') {
+      shield = 0;
+      if (!takeHit() || shield !== 5 || invulnerable !== 1.75) return false;
+    }
+  }
+  return true;
+`);
+
+checkMechanic('Фантом остаётся неуязвимым после рывка, затем защита исчезает', `
+  hangar.activeShip = 'phantom';
+  startRound();
+  startDash();
+  stepPlayer(0.16);
+  if (Math.abs(invulnerable - 0.55) > 1e-6) return false;
+  stepPlayer(0.56);
+  return invulnerable <= 0;
+`);
+
+checkMechanic('Иней замедляет только открытые цели в радиусе волны', `
+  hangar.activeShip = 'frost';
+  startRound();
+  cover = [{x: 760, y: 350, width: 18, height: 110}];
+  for (const x of [620, 820, 420]) enemies.push({x, y: 405, health: 3});
+  finishShipDash();
+  return enemies[0].statuses.slow.remaining === 2 && !enemies[1].statuses && !enemies[2].statuses;
+`);
+
+checkMechanic('Пульсар выпускает восемь импульсов за рывок без удержания огня', `
+  hangar.activeShip = 'pulsar';
+  startRound();
+  startDash();
+  for (let i = 0; i < 30; i++) stepPlayer(1/120);
+  return bullets.length === 8 && bullets.every(b => b.weapon === weapons.pulse);
+`);
+
+checkMechanic('Возрождение Феникса даётся один раз за забег', `
+  hangar.activeShip = 'phoenix';
+  startRound();
+  shield = 0;
+  if (!takeHit() || shield !== 2 || player.revivalReady) return false;
+  level++;
+  startLevel();
+  shield = 0;
+  if (takeHit() || playing) return false;
+  startRound();
+  return player.revivalReady && runLoadout('daily').ship === ships.scout;
+`);
 
 checkMechanic('Отрезок пересекает ближайшее укрытие с учётом радиуса', `
   cover = [{ x: 100, y: 200, width: 20, height: 20 }, { x: 60, y: 200, width: 20, height: 20 }];
@@ -287,10 +481,17 @@ checkMechanic('Выбор маршрута на 30 волнах даёт три 
   const history = [arenaLayouts[0]];
   for (let i = 0; i < 30; i++) {
     const choices = sectorChoices(history, random);
+    if (!choices.some(map => map.space) || !choices.some(map => !map.space)) return false;
     if (new Set(choices).size !== 3 || choices.some((map) => history.slice(-4).includes(map))) return false;
     history.push(choices[0]);
   }
   return true;
+`);
+
+checkMechanic('Космические маршруты проходимы, стартовые позиции свободны', `
+  const maps = arenaLayouts.filter(map => map.space);
+  return maps.length === 5 && maps.every(map => isSectorConnected(map.cover, map.spawnPoints.player) &&
+    map.hazards.every(h => Math.hypot(h.x - 720, h.y - 405) > h.radius + 25));
 `);
 
 checkMechanic('Склад сохраняет проходимость и воспроизводит укрытия по seed', `
@@ -355,7 +556,7 @@ checkMechanic('Ежедневный забег повторяет спавн, а
   runClock = 300 - 0.001;
   update(1 / 120);
   endRound(true);
-  if (playing || hangar.credits !== previous + 3 || hangar.achievements.includes('timed')) return false;
+  if (playing || hangar.credits !== previous + 7 || hangar.achievements.includes('timed')) return false;
   startRound();
   for (; level <= timedAchievementWaves; level++) finishLevel();
   score = 15;
@@ -363,7 +564,7 @@ checkMechanic('Ежедневный забег повторяет спавн, а
   const before = hangar.credits;
   update(1 / 120);
   endRound(true);
-  return !playing && hangar.credits === before + 6 + achievementCredits.timed && hangar.achievements.includes('timed');
+  return !playing && hangar.credits === before + runCredits(15, timedAchievementWaves) + achievementCredits.timed && hangar.achievements.includes('timed');
 `);
 
 checkMechanic('Крайняя защитная сборка ограничена 12 зарядами и теряет щит при повторных ударах', `
@@ -420,6 +621,76 @@ checkMechanic('Сборка максимальной скорострельно�
     fireInterval({ ...build, weapon, cooldown: 0.001 }) === (weapon === 'beam' ? 0.08 : 0.05));
   return interval === 0.05 && floors && closeDamage > railDamage
     && rail.targets(build) > shotgun.targets(build) && rail.launch(build, player, 0).range > shotgun.launch(build, player, 0).range;
+`);
+
+checkMechanic('Гиперпрыжок только при смене системы, прибытие не расходует время миссии', `
+  modeSelect.value = 'campaign';
+  sortie = 1;
+  startRound();
+  if (!(arrival.time < 0)) return false;
+  for (let i = 0; i < 36; i++) {
+    if (cinematicStep(0.05) !== 0) return false;
+    draw();
+  }
+  if (waveTime || runClock || !skipArrival()) return false;
+  sortie = 2;
+  startRound();
+  if (arrival.time !== 0) return false;
+  startDash();
+  if (arrival || dashTime) return false;
+  sortie = 6;
+  startRound();
+  if (!(arrival.time < 0)) return false;
+  settings.effects = false;
+  return cinematicStep(0.01) === 0.01 && !arrival;
+`);
+
+checkMechanic('Замедление после босса удерживает экран наград до конца взрыва', `
+  level = 5;
+  startLevel();
+  unspawned = 0;
+  spawnBoss();
+  defeatWithChain(0);
+  for (let i = 1; i <= 20; i++) frame(i * 47);
+  if (!playing || !collapse || collapse.time < 0.7 || runClock > 0) return false;
+  for (let i = 21; i <= 34; i++) frame(i * 47);
+  return !playing && !collapse && choices.children.length === 3;
+`);
+
+checkMechanic('Пять боссов теряют модули независимо и переходят в третью фазу', `
+  modeSelect.value = 'campaign';
+  for (let n = 5; n <= 25; n += 5) {
+    sortie = n;
+    startRound();
+    cover = [];
+    enemies.length = 0;
+    spawnBoss();
+    const boss = enemies[0];
+    const [left, right] = boss.modules;
+    const initial = volleyOffsets(boss).length;
+    damageEnemy(boss, 1, boss.x, boss.y);
+    if (left.hp !== left.maxHp || right.hp !== right.maxHp) return false;
+    damageEnemy(boss, left.hp, boss.x + boss.radius * Math.cos(moduleBearing),
+      boss.y - boss.radius * Math.sin(moduleBearing));
+    if (left.hp || right.hp !== right.maxHp) return false;
+    if (sortie !== 10 && volleyOffsets(boss).some(a => a < 0)) return false;
+    if (sortie === 10 || sortie === 25) {
+      boss.summonTimer = 0;
+      summonBossDrones(boss, 0.01);
+      if (enemies.length !== 2) return false;
+    }
+    boss.health = boss.maxHealth / 2;
+    updateBoss(boss, 300, 0, 0.01);
+    if (!boss.enraged || boss.critical) return false;
+    boss.health = boss.maxHealth / 4;
+    updateBoss(boss, 300, 0, 0.01);
+    if (!boss.critical || baseVolleyOffsets(boss).length <= initial) return false;
+    drawEnemy(boss);
+    drawBossTransition(boss);
+    drawBossHud(1440, 0);
+    defeatWithChain(0);
+  }
+  return true;
 `);
 
 checkMechanic('Три новых босса используют призыв, лазерные сектора и турели', `
@@ -801,6 +1072,66 @@ checkMechanic('Взрыв гранаты зажигает видимую боч�
   return bullets.length === 0 && wall.health === 3;
 `);
 
+checkMechanic('Радио реагирует на миссию, паузу и фазы босса, субтитры работают без звука', `
+  modeSelect.value = 'campaign';
+  sortie = 5;
+  startRound();
+  skipArrival();
+  window.Audio = class {
+    constructor(url) { this.url = url; }
+    play() { this.paused = false; return Promise.resolve(); }
+    pause() { this.paused = true; }
+  };
+  waveTime = 0.25;
+  stepRadio(0.01);
+  if (!radioVoice.url.endsWith('/4.mp3')) return false;
+  syncRadio(true);
+  if (!radioVoice.paused) return false;
+  syncRadio(false);
+  if (radioVoice.paused) return false;
+  settings.sound = false;
+  spawnBoss();
+  const boss = enemies[0];
+  if (radioVoice || radioMessage.text !== transmissions[25][1]) return false;
+  boss.health = boss.maxHealth / 2;
+  updateBoss(boss, 250, 0, 0.01);
+  if (radioMessage.text !== transmissions[30][1]) return false;
+  boss.health /= 2;
+  updateBoss(boss, 250, 0, 0.01);
+  if (radioMessage.text !== transmissions[31][1]) return false;
+  defeatWithChain(0);
+  return !radioMessage && !radioVoice;
+`);
+
+checkMechanic('Пять музыкальных тем меняют темп в бою и замолкают по настройке', `
+  modeSelect.value = 'campaign';
+  const notes = [];
+  const param = {setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}};
+  audio = {state:'running',currentTime:1,destination:{},
+    createGain:()=>({gain:param,connect(){}}),
+    createOscillator:()=>({frequency:{},connect:n=>n,start(){notes.push(this.frequency.value)},stop(){}})};
+  const roots = new Set();
+  for (const n of [1,6,11,16,21]) {
+    settings.sound = false;
+    sortie = n;
+    startRound();
+    settings.sound = true;
+    updateMusic(false);
+    notes.length = 0;
+    updateMusic(true);
+    roots.add(notes[0]);
+    const calm = nextMusicNote;
+    updateMusic(false);
+    enemies.push({type:'boss',critical:true});
+    updateMusic(true);
+    if (nextMusicNote >= calm) return false;
+  }
+  enemies.length = 0;
+  settings.music = false;
+  updateMusic(true);
+  return roots.size === 5 && playingNotes.size === 0;
+`);
+
 checkMechanic('Web Audio планирует ноты вперёд и сохраняет такт между неровными кадрами', `
   const starts = [];
   let stops = 0;
@@ -967,8 +1298,8 @@ checkMechanic('Ангар даёт заряд и одно обновление, 
   startRound();
   score = 11;
   endRound();
-  return shield === 1 && rerolls === 0 && !copyResultButton.hidden
-    && resultText.includes(runSeed) && resultText.includes('11') && resultText.includes(weapons.pulse.name);
+  return shield === 1 && rerolls === 0 && !dailyBoard.hidden
+    && dailyBoard.firstElementChild.textContent.includes(runSeed) && readSave('sector-09-board').rows[0].score === 11;
 `);
 
 checkMechanic('Комбо ускоряет рывок на пятом и десятом сбитом дроне и сбрасывается при уроне', `
@@ -1055,4 +1386,47 @@ checkMechanic('Старое сохранение один раз получае�
   const second = loadHangar();
   return first.credits === 5 + achievementCredits.boss + achievementCredits.combo10 + 6
     && first.credits === second.credits && second.perks.length === 0;
+`);
+
+checkMechanic('Секретные вылеты требуют обеих веток и дают награду один раз', `
+  modeSelect.value = 'campaign';
+  if (readCampaign([1, 2, 26]).includes(26)) return false;
+  hangar.completed = Array.from({length: 25}, (_, i) => i + 1);
+  for (let n = 26; n <= 30; n++) {
+    sortie = n;
+    if (!flightOpen(n)) return false;
+    const before = hangar.credits;
+    startRound();
+    waveTime = .25;
+    stepRadio(.01);
+    if (radioMessage.text !== flightInfo().story || (wave.objective ?? 'clear') !== flightInfo().goal) return false;
+    finishLevel();
+    startRound();
+    finishLevel();
+    if (hangar.credits !== before + flightInfo().credits || !loadHangar().completed.includes(n)) return false;
+  }
+  return true;
+`);
+
+checkMechanic('Станция сохраняет покупку только для своей системы, событие срабатывает один раз', `
+  modeSelect.value = 'campaign';
+  hangar.credits = 4;
+  if (buySupply(0, cargo[1]) || !buySupply(0, cargo[0]) || hangar.credits !== 0) return false;
+  hangar.credits = 10;
+  if (buySupply(0, cargo[0]) || loadHangar().supplies[0][0] !== 'armor') return false;
+  shield = 1;
+  prepareEncounter(1);
+  if (shield !== 1) return false;
+  prepareEncounter(0);
+  if (shield !== 3) return false;
+  startRound();
+  encounter = {at: 7, event: encounters[0]};
+  waveTime = 6;
+  stepEncounter();
+  if (build.waveSpeed !== 1) return false;
+  waveTime = 7;
+  stepEncounter();
+  stopRadio();
+  stepEncounter();
+  return build.waveSpeed === 1.2 && !encounter && !radioMessage;
 `);

@@ -1,4 +1,5 @@
-'use strict';
+import { state } from './state.js';
+import { gameArt } from './art.js';
 
 // Atlas position and visual length in arena pixels. The tip meets the projectile origin.
 const weaponMounts = {
@@ -24,3 +25,5 @@ function drawMountedWeapon(paint, key, overheated = false) {
     paint.fill();
   }
 }
+
+export { drawMountedWeapon };

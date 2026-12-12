@@ -1,7 +1,10 @@
-'use strict';
+import { state } from './state.js';
+import { gameArt } from './art.js';
+import { paintSectorLandmark, drawCoverReflection, sectorLights } from './sector-architecture.js';
+import { canvas, height, portraitView, stationDeck, stationPaint, ctx } from './dom.js';
+import { sectorThemes } from './maps.js';
+import { glowSprite } from './effects.js';
 
-let deckViewport;
-let deckFrame;
 const coverSprites = new WeakMap();
 
 function deckPath(paint, x, y, w, h, cut) {
@@ -29,7 +32,7 @@ function paintStationDeck(paint, theme, w, h) {
   paint.save();
   const deckTexture = gameArt.deck;
   if (deckTexture) {
-    paint.globalAlpha = 0.18;
+    paint.globalAlpha = 0.42;
     paint.globalCompositeOperation = 'soft-light';
     paint.drawImage(deckTexture, 0, 0, deckTexture.naturalWidth, deckTexture.naturalHeight, 0, 0, w, h);
     paint.globalCompositeOperation = 'source-over';
@@ -51,15 +54,12 @@ function paintStationDeck(paint, theme, w, h) {
       paint.fillStyle = '#a4b7bf4b';
       paint.fillRect(column + 9, row + 12, 4, 1);
       paint.fillRect(column + 193, row + 85, 4, 1);
-      const wear = (tile * 37 + band * 17) % 41;
-      paint.fillStyle = '#c9ccd01a';
-      paint.fillRect(column + 28 + wear, row + 82, 15 + wear / 3, 1);
-      paint.fillStyle = '#04081151';
-      paint.fillRect(column + 32 + wear, row + 84, 12 + wear / 2, 1);
+      paintPanelWear(paint, column, row, tile + band * 101);
       if ((tile * 3 + band * 2) % 7 === 0) drawDeckGrille(paint, column + 127, row + 23);
     }
   }
 
+  paintDeckMarkings(paint, theme, w, h);
   const pool = paint.createRadialGradient(w * 0.32, h * 0.38, 0, w * 0.32, h * 0.38, Math.max(w, h) * 0.53);
   pool.addColorStop(0, '#9bb7ce26');
   pool.addColorStop(0.65, '#556a8210');
@@ -80,6 +80,96 @@ function paintStationDeck(paint, theme, w, h) {
   paint.restore();
 }
 
+function paintPanelWear(paint, x, y, seed) {
+  // Keep the same scuffs on resize without consuming gameplay randomness.
+  let localState = Math.imul(seed + 1, 2654435761);
+  function sample() {
+    localState = (Math.imul(localState, 1664525) + 1013904223) >>> 0;
+    return localState / 4294967296;
+  }
+  paint.save();
+  paint.translate(x, y);
+  const bevel = paint.createLinearGradient(0, 0, 0, 100);
+  bevel.addColorStop(0, '#b8deea14');
+  bevel.addColorStop(0.09, '#a1c7d003');
+  bevel.addColorStop(0.85, '#00020a05');
+  bevel.addColorStop(1, '#00030b63');
+  deckPath(paint, 2, 2, 203, 96, 7);
+  paint.fillStyle = bevel;
+  paint.fill();
+  for (let i = 0; i < 32; i++) {
+    paint.fillStyle = i % 2 ? '#c1d9e10c' : '#00031024';
+    paint.fillRect(10 + sample() * 155, 6 + sample() * 87, 2 + sample() * 34, 0.7);
+  }
+  paint.translate(33 + sample() * 110, 22 + sample() * 53);
+  paint.rotate(sample() * 1.4 - 0.7);
+  for (let i = 0; i < 5; i++) {
+    const sx = sample() * 18;
+    const sy = sample() * 9;
+    const len = 3 + sample() * 23;
+    paint.fillStyle = '#03081160';
+    paint.fillRect(sx, sy, len, 1);
+    paint.fillStyle = '#cee4ef23';
+    paint.fillRect(sx, sy + 1, len * 0.8, 0.8);
+  }
+  paint.restore();
+}
+
+function paintDeckMarkings(paint, theme, w, h) {
+  paint.save();
+  paint.translate(w / 2, h / 2);
+  const half = Math.min(w, canvas.width) / 2;
+  const edge = Math.min(h, height) / 2 - 84;
+  const code = state.run.activeSector.deckArt?.toUpperCase() ??
+    (theme === sectorThemes.lab ? 'LAB' : theme === sectorThemes.foundry ? 'FDR' : 'EXT');
+  for (const sign of [-1, 1]) {
+    paint.save();
+    paint.scale(sign, sign);
+    paint.translate(-half + 72, -edge);
+    paint.fillStyle = '#c5dbe52b';
+    paint.fillRect(0, 0, half * 2 - 144, 2);
+    paint.fillRect(0, 0, 2, edge * 2);
+    for (let y = 16; y < edge * 2; y += 24) {
+      paint.fillRect(-10, y, y % 96 === 16 ? 12 : 5, 2);
+    }
+    for (let x = 26; x < half * 2 - 170; x += 74) paint.fillRect(x, -9, 44, 2);
+    for (const offset of [26, half * 2 - 300]) {
+      paint.save();
+      paint.translate(offset, 7);
+      paint.transform(1, 0, -0.55, 1, 0, 0);
+      paint.fillStyle = '#e6b36558';
+      for (let x = 0; x < 128; x += 16) paint.fillRect(x, 0, 8, 11);
+      paint.restore();
+    }
+    // Recessed service boxes sit outside the painted flight lane.
+    for (const y of [edge * 0.45, edge * 1.55]) {
+      deckPath(paint, -61, y - 64, 42, 128, 7);
+      paint.fillStyle = '#050a12ab';
+      paint.fill();
+      paint.strokeStyle = '#a1b5c53b';
+      paint.lineWidth = 2;
+      paint.stroke();
+      for (let i = -48; i <= 48; i += 8) {
+        paint.fillStyle = theme.wall[1];
+        paint.fillRect(-56, y + i, 32, 4);
+        paint.fillStyle = '#bfd5e548';
+        paint.fillRect(-56, y + i, 32, 1);
+      }
+      paint.fillStyle = theme.accent + '80';
+      paint.fillRect(-50, y - 58, 20, 3);
+    }
+    paint.restore();
+  }
+  paint.translate(half - 272, -edge + 145);
+  paint.fillStyle = '#cadce824';
+  paint.font = '900 94px Arial, sans-serif';
+  paint.fillText('09', 0, 0);
+  paint.fillRect(4, 9, 99, 3);
+  paint.font = 'bold 15px monospace';
+  paint.fillText(code + ' // 09', 5, 31);
+  paint.restore();
+}
+
 function drawDeckGrille(paint, x, y) {
   paint.fillStyle = '#77909d33';
   paint.fillRect(x, y, 56, 32);
@@ -88,8 +178,10 @@ function drawDeckGrille(paint, x, y) {
   paint.fillStyle = '#989d9e3b';
   paint.fillRect(x + 4, y + 27, 48, 1);
   for (let slit = 0; slit < 8; slit++) {
-    paint.fillStyle = '#161e2a';
-    paint.fillRect(x + 6 + slit * 5.5, y + 5, 2, 20);
+    paint.fillStyle = '#070b13';
+    paint.fillRect(x + 5 + slit * 6, y + 5, 4, 20);
+    paint.fillStyle = '#829ba952';
+    paint.fillRect(x + 5 + slit * 6, y + 5, 1, 20);
   }
 }
 
@@ -139,16 +231,17 @@ function resizeStationDeck(viewWidth, viewHeight) {
   const scale = Math.max(canvas.width / landscapeWidth, height / landscapeHeight);
   const w = Math.ceil(landscapeWidth * scale);
   const h = Math.ceil(landscapeHeight * scale);
-  if (deckViewport?.w === w && deckViewport.h === h && deckViewport.rotated === rotated) return;
-  deckViewport = { w, h, rotated };
-  deckFrame = null;
+  if (state.runtime.deckViewport?.w === w && state.runtime.deckViewport.h === h && state.runtime.deckViewport.rotated === rotated) return;
+  state.runtime.deckViewport = { w, h, rotated };
+  state.runtime.deckFrame = null;
 }
 
 function drawStationDeck(theme) {
   if (stationDeck.hidden) stationDeck.hidden = false;
   const { deck: texture, space } = gameArt;
-  if (!deckViewport || (deckFrame?.theme === theme && deckFrame.texture === texture && deckFrame.space === space)) return;
-  const { w, h, rotated } = deckViewport;
+  if (!state.runtime.deckViewport || (state.runtime.deckFrame?.layout === state.run.activeSector && state.runtime.deckFrame.theme === theme &&
+    state.runtime.deckFrame.texture === texture && state.runtime.deckFrame.space === space)) return;
+  const { w, h, rotated } = state.runtime.deckViewport;
   stationDeck.width = rotated ? h : w;
   stationDeck.height = rotated ? w : h;
   if (rotated) {
@@ -156,7 +249,7 @@ function drawStationDeck(theme) {
     stationPaint.rotate(Math.PI / 2);
   }
   paintStationDeck(stationPaint, theme, w, h);
-  deckFrame = { theme, texture, space };
+  state.runtime.deckFrame = { layout: state.run.activeSector, theme, texture, space };
 }
 
 const coverMargin = 24;
@@ -281,7 +374,7 @@ function drawCoverModules(paint, theme, length, depth) {
 }
 
 function drawCover(theme) {
-  for (const wall of cover) {
+  for (const wall of state.run.cover) {
     const texture = gameArt.deck;
     let cached = coverSprites.get(wall);
     if (!cached || cached.texture !== texture) {
@@ -306,7 +399,7 @@ function drawCoverEdges() {
   ctx.strokeStyle = '#cbdde8';
   ctx.lineWidth = 2.5;
   ctx.globalAlpha = 1;
-  for (const { x, y, width: w, height: h } of cover) {
+  for (const { x, y, width: w, height: h } of state.run.cover) {
     // The entire bright outline sits inside the collision rectangle.
     ctx.strokeRect(x + 1.25, y + 1.25, w - 2.5, h - 2.5);
     ctx.fillStyle = '#eef5f7';
@@ -322,10 +415,32 @@ function drawCoverEdges() {
 }
 
 function drawShipShadow(ship, size) {
-  const r = size * 1.45;
+  // Blend directions so crossing between lights doesn't flip the shadow.
+  let dx = 0.32;
+  let dy = 0.52;
+  let weight = 1;
+  for (const light of sectorLights) {
+    if (light.owner === ship) continue;
+    const x = ship.x - light.x;
+    const y = ship.y - light.y;
+    const distance = Math.hypot(x, y);
+    if (distance >= light.radius) continue;
+    const strength = light.power * (1 - distance / light.radius);
+    const scale = 1.65 * strength / Math.max(size, distance);
+    dx += x * scale;
+    dy += y * scale;
+    weight += strength;
+  }
+  const r = size * 1.85;
   ctx.save();
-  ctx.globalAlpha = 0.68;
-  ctx.drawImage(glowSprite('#01030a'), ship.x + size * 0.24 - r,
-    ship.y + size * 0.37 - r * 0.74, r * 2, r * 1.48);
+  ctx.translate(ship.x + size * dx / weight, ship.y + size * dy / weight);
+  ctx.rotate(Math.atan2(dy, dx));
+  const shadow = glowSprite('#01030a');
+  ctx.globalAlpha = 0.78;
+  ctx.drawImage(shadow, -r, -r * 0.76, r * 2, r * 1.52);
+  ctx.globalAlpha = 0.65;
+  ctx.drawImage(shadow, -size, -size * 0.8, size * 2, size * 1.6);
   ctx.restore();
 }
+
+export { deckPath, resizeStationDeck, drawStationDeck, drawCover, drawCoverEdges, drawShipShadow };

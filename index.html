@@ -4,355 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Сектор 09</title>
-  <style>
-    :root {
-      color-scheme: dark;
-      font-family: system-ui, sans-serif;
-      color: #e6edf2;
-      background: #0c1118;
-      --muted: #a6b8c5;
-      --mint: #a7f0d7;
-      --line: #344a59;
-    }
-
-    * { box-sizing: border-box; }
-
-    body {
-      margin: 0;
-      overflow: hidden;
-    }
-
-    main { width: 100%; height: 100vh; height: 100dvh; }
-    h1, h2, p { margin: 0; }
-    h1, h2 { font-weight: 850; letter-spacing: -.055em; line-height: .96; }
-    h1 { font-size: clamp(54px, 9vw, 124px); }
-    h1 { text-shadow: 0 4px 30px #00000088; }
-    h1 span { color: var(--mint); text-shadow: 0 0 28px #a7f0d799, 0 0 70px #a7f0d744; }
-    .wave-type { color: var(--muted); font-size: 13px; }
-    .hud {
-      position: absolute;
-      top: max(12px, env(safe-area-inset-top));
-      right: max(12px, env(safe-area-inset-right));
-      max-width: calc(100% - 24px);
-      border: 1px solid var(--line);
-      border-radius: 9px;
-      background: linear-gradient(160deg, #15283bee, #0c1722f2);
-      backdrop-filter: blur(8px);
-      box-shadow: 0 8px 28px #00000066, inset 0 1px 0 #ffffff14;
-    }
-    .hud summary {
-      min-height: 44px;
-      padding: 0 12px;
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      cursor: pointer;
-      font-size: 13px;
-    }
-    .hud summary::after { content: ''; width: 6px; height: 6px; border: solid var(--mint); border-width: 0 1px 1px 0; transform: rotate(45deg); }
-    .hud[open] summary::after { transform: rotate(225deg); }
-    .hud:not([open]) .hud-panel { display: none; }
-    .hud-summary-value { color: var(--mint); font-weight: 750; }
-    .hud-panel {
-      width: min(245px, 68vw);
-      max-height: calc(100dvh - 74px);
-      overflow-y: auto;
-      overscroll-behavior: contain;
-      touch-action: pan-y;
-      padding: 11px 12px 12px;
-      border-top: 1px solid var(--line);
-      display: grid;
-      gap: 8px;
-    }
-    #weapon-name { color: #e6edf2; font-weight: 750; }
-    .stats { display: grid; gap: 5px; margin: 0; }
-    .stats div:not([hidden]) {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      gap: 8px;
-    }
-    .stats dt { color: var(--muted); font-size: 12px; }
-    .stats dd { margin: 0; font: 700 14px/1.3 ui-monospace, monospace; }
-    #score { color: var(--mint); }
-
-    .arena {
-      position: relative;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      isolation: isolate;
-      background: #060910 url('assets/deep-space.jpg') center / cover no-repeat;
-    }
-
-    #station-deck {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-    }
-
-    #arena {
-      display: block;
-      position: absolute;
-      inset: 0;
-      margin: auto;
-      width: 100%;
-      height: auto;
-      cursor: crosshair;
-    }
-    @media (orientation: portrait) {
-      #arena {
-        inset: auto;
-        top: 50%;
-        left: 50%;
-        margin: 0;
-        width: min(100dvh, calc(100vw * 16 / 9));
-        transform: translate(-50%, -50%) rotate(90deg);
-      }
-    }
-    .arena.in-flight { touch-action: none; }
-    #arena:focus { outline: none; }
-    #arena.mouse-aim { cursor: none; }
-    .pause-toggle {
-      position: absolute;
-      top: max(12px, env(safe-area-inset-top));
-      left: max(12px, env(safe-area-inset-left));
-      width: 44px;
-      height: 44px;
-      padding: 0;
-      font-size: 21px;
-    }
-    .touch-stick {
-      position: absolute;
-      width: 72px;
-      height: 72px;
-      transform: translate(-50%, -50%);
-      border: 1px solid #a7f0d788;
-      border-radius: 50%;
-      background: #10151966;
-      pointer-events: none;
-    }
-    .touch-stick::after {
-      content: '';
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      width: 24px;
-      height: 24px;
-      transform: translate(-50%, -50%) translate(var(--stick-x, 0px), var(--stick-y, 0px));
-      border: 1px solid var(--mint);
-      border-radius: 50%;
-      background: #a7f0d755;
-    }
-    .touch-actions {
-      display: flex;
-      gap: 8px;
-      position: absolute;
-      bottom: max(16px, env(safe-area-inset-bottom));
-      right: max(16px, env(safe-area-inset-right));
-    }
-    .touch-actions[hidden] { display: none; }
-    .touch-actions button { min-height: 36px; padding: 5px 10px; touch-action: manipulation; }
-    #dash[data-ready="false"] { background: #33434b; color: #e6edf2; }
-
-    .overlay {
-      position: absolute;
-      inset: 0;
-      display: grid;
-      align-items: safe center;
-      justify-items: center;
-      overflow: auto;
-      overscroll-behavior: contain;
-      padding: 20px;
-      background: radial-gradient(ellipse at center, #101c26f0, #0d161c94 68%);
-      text-align: center;
-    }
-    .overlay[hidden] { display: none; }
-    .welcome {
-      isolation: isolate;
-      background: #080e18;
-    }
-    .welcome-sky {
-      position: fixed;
-      inset: 0;
-      z-index: -1;
-      overflow: hidden;
-      pointer-events: none;
-    }
-    .welcome-sky::before, .welcome-sky::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-    }
-    .welcome-sky::before {
-      inset: -8%;
-      background: url('assets/deep-space.jpg') center / cover no-repeat;
-    }
-    .welcome-sky::after {
-      background: linear-gradient(90deg, #0b1625f5, #0b1625da 37%, #09121c45 77%);
-    }
-    .welcome-layout {
-      width: min(1060px, 100%);
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, .85fr);
-      align-items: center;
-      gap: 28px;
-      text-align: left;
-    }
-    .welcome-menu { display: grid; gap: 18px; justify-items: start; }
-    .welcome-menu h1 span { display: block; }
-    #start { min-width: min(220px, 100%); min-height: 48px; }
-    .ship-showcase {
-      min-width: 0;
-      margin: 0;
-      text-align: center;
-      background: radial-gradient(ellipse, #1f536360, #0c24342c 40%, transparent 70%);
-    }
-    .ship-showcase canvas { display: block; width: 100%; height: auto; margin: auto; }
-    .ship-showcase figcaption { color: var(--mint); font-size: 14px; font-weight: 700; }
-    .panel { display: grid; justify-items: center; gap: clamp(8px, 2vw, 20px); }
-    h2 { font-size: clamp(24px, 6vw, 64px); }
-    #message { color: #c4d2da; font-size: clamp(12px, 2vw, 16px); }
-
-    button {
-      border: 0;
-      border-radius: 6px;
-      padding: 10px clamp(15px, 3vw, 27px);
-      background: linear-gradient(180deg, #c3f7e5, var(--mint));
-      color: #12251e;
-      font: inherit;
-      font-weight: 750;
-      cursor: pointer;
-      box-shadow: 0 2px 12px #a7f0d733, inset 0 1px 0 #ffffff66;
-      transition: transform .12s ease, box-shadow .12s ease, background .12s ease;
-    }
-    button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 20px #a7f0d755, inset 0 1px 0 #ffffff80; }
-    button:active:not(:disabled) { transform: translateY(0); }
-    button:hover { background: #cef9eb; }
-    button:focus-visible { outline: 2px solid white; outline-offset: 4px; }
-    dialog {
-      width: min(390px, calc(100% - 32px));
-      max-height: calc(100% - 32px);
-      padding: clamp(18px, 5vw, 36px);
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      background: linear-gradient(165deg, #24353eef, #19252cf5);
-      box-shadow: 0 24px 70px #000000a0, inset 0 1px 0 #ffffff12;
-      color: inherit;
-      text-align: center;
-    }
-    dialog::backdrop { background: #101920b8; }
-    dialog h2 { font-size: clamp(24px, 6vw, 42px); }
-    .run-options, #hangar-items { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; }
-    .run-options { justify-content: start; }
-    #daily-reset { flex-basis: 100%; font-size: 13px; color: var(--muted); }
-    .run-options select { color: #e6edf2; background: #23323a; border: 1px solid #6f8995; padding: 8px; }
-    .settings-list { display: grid; gap: 12px; text-align: left; }
-    .settings-list label { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-    .build-panel { text-align: left; width: min(100%, 36rem); max-height: 48vh; overflow: auto; }
-    .build-panel summary { cursor: pointer; }
-    .build-stats { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 16px; }
-    .build-stats dd { margin: 0; text-align: right; }
-    .build-stats dt { color: #d3e1e9; }
-    button:disabled { opacity: 0.6; cursor: default; }
-    .dialog-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-    .dialog-actions[hidden] { display: none; }
-    .menu-actions { justify-content: start; }
-    .secondary { background: #33434b; color: #e6edf2; }
-    .secondary:hover { background: #435761; }
-    .choices {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 8px;
-      width: min(100%, 630px);
-    }
-    .choices[hidden] { display: none; }
-    .choices button {
-      display: grid;
-      align-content: start;
-      gap: 5px;
-      padding: clamp(5px, 1.5vw, 14px);
-      border: 1px solid #57756e;
-      background: #233a36;
-      color: #e6edf2;
-      text-align: left;
-      overflow-wrap: anywhere;
-      font-size: clamp(10px, 2vw, 15px);
-    }
-    .choices button:hover { background: #35534b; box-shadow: 0 8px 24px #a7f0d733; }
-    .choices button { box-shadow: inset 0 1px 0 #ffffff10; }
-    .choices span { color: #b7d1c8; font-weight: 400; }
-    .choices .upgrade-preview { color: var(--mint); }
-    .choices .upgrade-cost { color: #ffad98; }
-    .upgrade-comparison { padding-top: 5px; border-top: 1px solid currentColor; }
-    .upgrade-preview strong { display: block; }
-    .choices.rare button { border-color: #b4a1f2; background: #34284d; }
-    .choices.rare button:hover { background: #493967; }
-    .upgrade-panel { align-items: safe center; }
-    .upgrade-panel .panel { width: min(100%, 630px); }
-    .upgrade-panel h2 { font-size: clamp(18px, 4vw, 44px); }
-    @media (prefers-reduced-motion: no-preference) {
-      .effects-enabled .welcome-sky::before { animation: welcome-drift 31s ease-in-out -10s infinite alternate; }
-      .effects-enabled .ship-flight {
-        transform: translate3d(var(--ship-x, 0px), var(--ship-y, 0px), 0) rotate(var(--ship-bank, 0deg));
-        transition: transform 620ms cubic-bezier(.22, .7, .3, 1);
-      }
-      .effects-enabled #menu-ship { animation: welcome-flight 7s ease-in-out infinite; }
-      .effects-enabled .upgrade-panel .panel { animation: upgrades-in .18s ease-out; }
-      @keyframes welcome-drift {
-        from { transform: translate3d(4%, -3%, 0); }
-        to { transform: translate3d(-4%, 3%, 0); }
-      }
-      @keyframes welcome-flight {
-        0%, 100% { transform: translate3d(-7px, 6px, 0) rotate(-2deg); }
-        32% { transform: translate3d(3px, -10px, 0) rotate(2deg); }
-        65% { transform: translate3d(9px, 1px, 0) rotate(0deg); }
-      }
-      @keyframes upgrades-in {
-        from { opacity: 0; transform: translateY(8px); }
-      }
-    }
-    @media (max-width: 480px) {
-      .overlay { padding: 14px; }
-      .welcome-layout { grid-template-columns: 1fr; gap: 16px; }
-      .welcome-menu { gap: 13px; }
-      .welcome-menu h1 span { display: inline; }
-      .ship-showcase canvas { max-width: 240px; }
-      .choices { grid-template-columns: 1fr; }
-      .choices button { padding: 8px; font-size: 13px; }
-    }
-
-    .controls { max-width: 360px; color: var(--muted); font-size: 13px; }
-    .controls summary { cursor: pointer; color: #e6edf2; padding: 5px 0; }
-    .controls-list {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px 12px;
-      padding-top: 12px;
-      color: var(--muted);
-      font-size: 12px;
-    }
-    .touch-control { display: none; }
-    @media (pointer: coarse) {
-      .controls-list > :not(.touch-control) { display: none; }
-      .touch-control { display: inline; }
-      .touch-actions button { min-height: 44px; }
-      .menu-actions button { min-height: 44px; }
-    }
-    kbd {
-      display: inline-block;
-      border: 1px solid var(--line);
-      border-radius: 4px;
-      padding: 1px 5px;
-      margin-right: 3px;
-      font: 11px ui-monospace, monospace;
-      color: #e6edf2;
-    }
-  </style>
+  <link rel="stylesheet" href="game.css">
 </head>
 <body>
+  <aside id="rotate">Поверните телефон горизонтально</aside>
+  <aside id="art-error" role="status" hidden>Часть графики не загрузилась. Включено упрощённое отображение.</aside>
   <main>
     <div class="arena">
       <canvas id="station-deck" hidden aria-hidden="true"></canvas>
@@ -363,9 +19,20 @@
         <button id="dash" type="button" aria-label="Рывок">Рывок</button>
         <button id="touch-emp" type="button" aria-label="ЭМИ" hidden>ЭМИ</button>
       </div>
+      <div id="lab-bar" hidden>
+        <button id="lab-open">Сборка</button>
+        <select id="lab-quick" aria-label="Сменить орудие"></select>
+        <button class="secondary" id="lab-repeat">Повтор</button>
+      </div>
       <button id="pause-open" class="secondary pause-toggle" type="button" aria-label="Пауза" hidden>Ⅱ</button>
       <details class="hud" id="hud" hidden>
-        <summary title="В начале волны восстанавливается минимум один заряд щита"><span>Показатели</span><span class="hud-summary-value">Щит <span id="shield">00</span></span></summary>
+        <summary title="Показатели забега. В начале волны восстанавливается минимум один заряд щита">
+          <span class="hud-wave">Ур. <b id="quick-level">01</b></span>
+          <span>Счёт <b id="quick-score">00</b></span>
+          <span class="hud-summary-value" id="shield-state">Щит <span id="shield">00</span>
+            <meter id="shield-meter" min="0" max="12" value="0" aria-hidden="true"></meter>
+          </span>
+        </summary>
         <div class="hud-panel">
           <p class="wave-type"><span id="wave-type">Первая волна</span> · <span id="arena-layout">Центральный проход</span></p>
           <p class="wave-type" id="weapon-name">Импульсная пушка</p>
@@ -374,6 +41,7 @@
             <div><dt>Уровень</dt><dd id="level">01</dd></div>
             <div><dt id="objective-label">Цели</dt><dd id="remaining">18</dd></div>
             <div><dt>Рывок</dt><dd id="dash-status">Готов</dd></div>
+            <div id="ability-row" hidden><dt id="ability-name"></dt><dd id="ability-status"></dd></div>
             <div id="emp-meter" hidden><dt>ЭМИ</dt><dd id="emp-status">Готов</dd></div>
             <div><dt>Счёт</dt><dd id="score">00</dd></div>
             <div><dt>Рекорд</dt><dd id="best">00</dd></div>
@@ -383,13 +51,13 @@
         </div>
       </details>
       <div class="overlay welcome" id="welcome">
-        <div class="welcome-sky" aria-hidden="true"></div>
+        <div class="welcome-sky" aria-hidden="true"><canvas id="orbit" width="960" height="600"></canvas></div>
         <div class="welcome-layout">
           <section class="welcome-menu" aria-labelledby="welcome-title">
             <h1 id="welcome-title">СЕКТОР <span>09</span></h1>
             <div class="run-options">
               <label for="game-mode">Режим</label>
-              <select id="game-mode"><option value="endless">Бесконечный</option><option value="daily">Ежедневный</option><option value="timed">На время · 5 мин</option></select>
+              <select id="game-mode"><option value="endless">Бесконечный</option><option value="lab">Тестовая комната</option><option value="campaign">Кампания</option><option value="daily">Ежедневный</option><option value="timed">На время · 5 мин</option></select>
               <p id="daily-reset" hidden></p>
             </div>
             <button id="start" type="button">Начать игру</button>
@@ -399,11 +67,8 @@
               <button id="fullscreen-toggle" class="secondary" type="button" hidden>Во весь экран</button>
             </div>
             <details class="controls">
-              <summary>Управление и правила</summary>
+              <summary>Дополнительные клавиши и правила</summary>
               <div class="controls-list">
-                <span><kbd>WASD</kbd> / <kbd>↑←↓→</kbd> движение</span>
-                <span><kbd>Мышь</kbd> прицел</span>
-                <span><kbd>ЛКМ</kbd> / <kbd>K</kbd> огонь</span>
                 <span><kbd>J</kbd> / <kbd>L</kbd> поворот прицела</span>
                 <span><kbd>Q</kbd> ЭМИ после 5-й волны</span>
                 <span><kbd>Shift</kbd> / <kbd>Пробел</kbd> рывок</span>
@@ -418,7 +83,7 @@
           </section>
           <figure class="ship-showcase">
             <div class="ship-flight" id="menu-flight">
-              <canvas id="menu-ship" width="480" height="340" aria-hidden="true"></canvas>
+              <canvas id="menu-ship" width="720" height="648" aria-hidden="true"></canvas>
             </div>
             <figcaption id="menu-weapon"></figcaption>
           </figure>
@@ -428,18 +93,44 @@
         <div class="panel">
           <h2 id="title"></h2>
           <p id="message" aria-live="polite"></p>
+          <dl class="result-stats" id="result-stats" hidden>
+            <div><dt>Уровень</dt><dd id="result-level"></dd></div>
+            <div><dt>Сбито дронов</dt><dd id="result-score"></dd></div>
+            <div><dt>Рекорд</dt><dd id="result-best"></dd></div>
+            <div><dt>Кредиты</dt><dd id="result-credits"></dd></div>
+          </dl>
           <div class="dialog-actions" id="result-actions" hidden>
-            <button type="button" id="copy-result" hidden>Скопировать результат</button>
+            <button type="button" id="back-galaxy" hidden>Карта галактики</button>
+            <section id="daily-board" hidden></section>
             <button id="play-again" type="button">Играть снова</button>
             <button id="return-menu" class="secondary" type="button">Главное меню</button>
           </div>
           <details id="reward-build" class="build-panel" hidden><summary>Текущая сборка</summary><div id="reward-stats"></div></details>
-          <div class="choices" id="choices" hidden></div>
+          <div class="choices" id="choices" tabindex="-1" role="group" aria-labelledby="message" hidden></div>
           <button type="button" id="reroll-rewards" hidden>Обновить карточки</button>
         </div>
       </div>
     </div>
 
+    <dialog id="lab" aria-labelledby="lab-title">
+      <header>
+        <h2 id="lab-title">Тестовая комната</h2>
+        <p>Корабль восстанавливается после гибели. Мишени появляются снова. Рекорды, кредиты и достижения не меняются.</p>
+        <p>1–9 · сменить орудие　 T · сборка　 F · повторить эффект</p>
+        <p id="lab-warning"></p>
+      </header>
+      <div class="lab-fields">
+        <label>Корабль<select id="lab-ship"></select></label>
+        <label>Орудие<select id="lab-weapon"></select></label>
+        <label>Арена<select id="lab-map"></select></label>
+        <label>Цели<select id="lab-target"></select></label>
+        <label>Эффект при запуске и повторе<select id="lab-effect"></select></label>
+        <label>Скорость времени<select id="lab-speed"><option value="1">Обычная</option><option value="0.5">×0,5</option><option value="0.25">×0,25</option></select></label>
+        <p id="lab-info"></p>
+      </div>
+      <details><summary>Улучшения и эффекты · <span id="lab-count">0</span></summary><div id="lab-mods"></div></details>
+      <footer><button class="secondary" id="lab-cancel">Назад</button><button class="secondary" id="lab-reset">Сброс</button><button id="lab-go">Запустить</button></footer>
+    </dialog>
     <dialog id="interrupt" aria-labelledby="interrupt-title">
       <div class="panel">
         <h2 id="interrupt-title">Пауза</h2>
@@ -460,724 +151,88 @@
         <h2 id="settings-title">Настройки</h2>
         <div class="settings-list">
           <label>Звук <input id="sound-enabled" type="checkbox"></label>
+          <label>Музыка <input id="music-enabled" type="checkbox"></label>
+          <label>Голоса по радио <input id="radio-enabled" type="checkbox"></label>
+          <label>Субтитры радио <input id="captions-enabled" type="checkbox"></label>
+          <label>Узоры угроз (дальтонизм) <input id="patterns" type="checkbox"></label>
           <label>Эффекты <input id="effects" type="checkbox"></label>
           <label>Числа урона <input id="damage-numbers" type="checkbox"></label>
           <label>Громкость <input id="volume" type="range" min="0" max="1" step="0.05"></label>
           <label>Скорость поворота J / L <input id="aim-sensitivity" type="range" min="0.5" max="2" step="0.1"></label>
         </div>
+        <button id="export-save">Экспорт</button>
+        <button id="import-save">Импорт</button>
+        <input hidden type="file" id="save-file" accept=".json">
+        <output id="save-status"></output>
         <button id="close-settings" type="button">Готово</button>
       </div>
     </dialog>
-    <dialog id="hangar" aria-labelledby="hangar-title">
-      <div class="panel">
-        <h2 id="hangar-title">Ангар</h2>
-        <p id="hangar-credits"></p>
-        <div id="hangar-items"></div>
-        <p>Корабль начинает со штатным орудием. Выбранное орудие ангара получает приоритет в наградах за боссов.</p>
-        <p>Постоянные бонусы ангара действуют в бесконечном режиме и в игре на время.</p>
-        <h3>Достижения</h3>
-        <p id="achievements"></p>
-        <button id="close-hangar" type="button">Закрыть</button>
+    <dialog id="galaxy" aria-labelledby="galaxy-title">
+      <header><h2 id="galaxy-title">Карта галактики</h2><b id="galaxy-progress"></b>
+        <form method="dialog"><button class="secondary" aria-label="Закрыть карту">×</button></form>
+      </header>
+      <div id="systems" role="group" aria-label="Звёздные системы"></div>
+      <div class="flight-route">
+        <svg viewBox="0 0 400 100" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M50 50 L150 25 L250 50 L350 50 M50 50 L150 75 L250 50"/>
+        </svg>
+        <div id="flight-nodes" role="group" aria-label="Миссии системы"></div>
       </div>
+      <button type="button" id="secret-flight"></button>
+      <p class="route-tip">Выбери один из двух путей. Пропущенную миссию можно пройти позже.</p>
+      <section aria-live="polite">
+        <h3 id="flight-title"></h3><p id="flight-goal"></p><p id="flight-story"></p>
+        <p id="flight-reward"></p>
+      </section>
+      <button id="flight-launch" type="button"></button>
+      <details id="station">
+        <summary id="station-title"></summary>
+        Улучшения действуют во всех вылетах этой системы. Покупка постоянная.
+        <div id="station-stock"></div>
+      </details>
+    </dialog>
+    <dialog id="hangar" aria-labelledby="hangar-title">
+      <header>
+        <h2 id="hangar-title">Ангар</h2>
+        <p id="hangar-credits" aria-live="polite"></p>
+        <button id="close-hangar" type="button">Закрыть</button>
+      </header>
+      <div class="bay-layout">
+        <div class="bay-view">
+          <canvas id="bay-ship" aria-label="Просмотр корабля. Перетащите для поворота"></canvas>
+          <label class="bay-rotation">Поворот <input id="bay-angle" type="range" min="-180" max="180" value="-30"><output id="bay-degrees" for="bay-angle"></output></label>
+          <p id="bay-caption" aria-live="polite"></p>
+          <p id="bay-stats"></p>
+        </div>
+        <div class="bay-catalog">
+          <div class="bay-tabs" role="group" aria-label="Разделы ангара">
+            <button type="button" class="secondary" data-bay="ships">Корабли</button>
+            <button type="button" class="secondary" data-bay="weapons">Орудия</button>
+            <button type="button" class="secondary" data-bay="perks">Бонусы</button>
+            <button type="button" class="secondary" data-bay="style">Облик</button>
+            <button type="button" class="secondary" data-bay="tree">Прокачка</button>
+            <button type="button" class="secondary" data-bay="modules">Модули</button>
+          </div>
+          <div id="bay-tree" hidden>
+            <div class="ship-branches"></div>
+            <p id="tree-status" aria-live="polite"></p>
+            <button type="button" id="tree-buy" disabled>Выберите улучшение</button>
+          </div>
+          <div id="bay-style" hidden></div>
+          <div id="hangar-items"></div>
+          <p id="bay-info"></p>
+          <button type="button" id="bay-apply"></button>
+        </div>
+      </div>
+      <details><summary>Достижения</summary><p id="achievements"></p></details>
     </dialog>
   </main>
 
-  <script src="src/weapons.js"></script>
-  <script src="src/enemies.js"></script>
-  <script src="src/upgrades.js"></script>
-  <script src="src/combat.js"></script>
-  <script src="src/maps.js"></script>
-  <script src="src/objectives.js"></script>
-  <script src="src/art.js"></script>
-  <script src="src/effects.js"></script>
-  <script src="src/ship-weapons.js"></script>
-  <script src="src/sector-architecture.js"></script>
-  <script src="src/arena-art.js"></script>
-  <script src="src/render.js"></script>
-  <script src="src/progression.js"></script>
-  <script src="src/ui.js"></script>
-  <script src="src/audio.js"></script>
   <script>
-    'use strict';
-
-    const canvas = document.querySelector('#arena');
-    const ctx = canvas.getContext('2d');
-    const stationDeck = document.querySelector('#station-deck');
-    const stationPaint = stationDeck.getContext('2d');
-    const arena = document.querySelector('.arena');
-    const welcome = document.querySelector('#welcome');
-    const hud = document.querySelector('#hud');
-    const pauseButton = document.querySelector('#pause-open');
-    const overlay = document.querySelector('#overlay');
-    const startButton = document.querySelector('#start');
-    const playAgainButton = document.querySelector('#play-again');
-    const copyResultButton = document.querySelector('#copy-result');
-    const rerollButton = document.querySelector('#reroll-rewards');
-    const resultActions = document.querySelector('#result-actions');
-    const fullscreenButton = document.querySelector('#fullscreen-toggle');
-    const menuShip = document.querySelector('#menu-ship');
-    const menuFlight = document.querySelector('#menu-flight');
-    const menuWeapon = document.querySelector('#menu-weapon');
-    const modeSelect = document.querySelector('#game-mode');
-    const dailyReset = document.querySelector('#daily-reset');
-    const weaponStatus = document.querySelector('#weapon-status');
-    const runTimer = document.querySelector('#run-timer');
-    const timerValue = document.querySelector('#timer-value');
-    const comboDisplay = document.querySelector('#combo');
-    const empButton = document.querySelector('#touch-emp');
-    const empMeter = document.querySelector('#emp-meter');
-    const empStatus = document.querySelector('#emp-status');
-    const rewardBuild = document.querySelector('#reward-build');
-    const pauseBuild = document.querySelector('#pause-build');
-    const settingsDialog = document.querySelector('#settings');
-    const hangarDialog = document.querySelector('#hangar');
-    const scoreDisplay = document.querySelector('#score');
-    const bestDisplay = document.querySelector('#best');
-    const levelDisplay = document.querySelector('#level');
-    const waveTypeDisplay = document.querySelector('#wave-type');
-    const arenaLayoutDisplay = document.querySelector('#arena-layout');
-    const weaponName = document.querySelector('#weapon-name');
-    const remainingDisplay = document.querySelector('#remaining');
-    const objectiveLabel = document.querySelector('#objective-label');
-    const dashStatus = document.querySelector('#dash-status');
-    const touchActions = document.querySelector('#touch-actions');
-    const dashButton = document.querySelector('#dash');
-    const shieldDisplay = document.querySelector('#shield');
-    const title = document.querySelector('#title');
-    const message = document.querySelector('#message');
-    const choices = document.querySelector('#choices');
-    const interrupt = document.querySelector('#interrupt');
-    const interruptTitle = document.querySelector('#interrupt-title');
-    const restartWarning = document.querySelector('#restart-warning');
-    const resumeButton = document.querySelector('#resume');
-    const restartButton = document.querySelector('#restart');
-    const { width, height } = canvas;
-    const arenaBounds = { left: 0, right: width };
-    const mint = '#a7f0d7';
-    const coral = '#ff9274';
-    const keys = new Set();
-    const movementKeys = new Set([
-      'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'
-    ]);
-    const pointer = { x: width / 2, y: height / 2 - 100, clientX: null, clientY: null, inside: false, held: false };
-    const moveStick = { indicator: document.querySelector('#move-stick'), contact: null, x: 0, y: 0 };
-    const aimStick = { indicator: document.querySelector('#aim-stick'), contact: null, x: 0, y: 0 };
-    const touchSticks = [moveStick, aimStick];
-    const stickRadius = 36;
-    const stickDeadZone = 5;
-    let touchAimAngle = null;
-    const player = { x: width / 2, y: height / 2, radius: 15, angle: -Math.PI / 2 };
-    const bullets = [];
-    const projectileHits = [];
-    const enemyShots = [];
-    const enemies = [];
-    const particles = [];
-    const shockwaves = [];
-    const mines = [];
-    const beams = [];
-    const arcs = [];
-    const portals = [];
-    const trails = [];
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    const touchControls = window.matchMedia?.('(any-pointer: coarse)');
-    const portraitView = window.matchMedia?.('(orientation: portrait)');
-    let touchSeen = false;
-    const dashDuration = 0.16;
-    const dashSpeed = 1120;
-    const capturePoint = { x: width / 2, y: height / 2, radius: 85 };
-    const mineRadius = 64;
-    const mineFuse = 2;
-    const laserWidth = 28;
-    const laserWindup = 1.15;
-    const laserColor = '#f699ff';
-    const shockwaveDuration = 0.26;
-    const wallThickness = 24;
-    const arenaLayouts = makeArenaLayouts(height, wallThickness);
-    let activeSector = arenaLayouts[0];
-    let sectorState = { hazards: [] };
-    let mission;
-    let sectorCondition;
-    let rerolls;
-    let rewardRoll;
-    let resultText;
-    let startedShip;
-    let runStartCredits;
-    const sectorHistory = [];
-    let cover = activeSector.cover;
-    const attackColor = '#ff77ba';
-    const shooterWindup = 0.8;
-    const bossColor = '#c9afff';
-    const bossOpening = Math.PI / 3;
-    const bossShieldSpeed = 1.75;
-    const bossVulnerability = 0.8;
-    const bossVolley = [-0.26, 0, 0.26];
-    let playing = false;
-    let interruptAction = 'pause';
-    let returnToPause = false;
-    let score = 0;
-    let best = 0;
-    let level = 1;
-    let wavesCleared = 0;
-    const firstWaveSize = 18;
-    const lateWaveStart = 16;
-    let unspawned = firstWaveSize;
-    let bossPending = false;
-    let spawned = 0;
-    let shield = 0;
-    const maxShield = 12;
-    let invulnerable = 0;
-    let dashTime = 0;
-    let dashCooldown = 0;
-    let dashDirection;
-    let trailTimer = 0;
-    let objectiveTime = 0;
-    let objectiveDuration = 0;
-    let waveTime = 0;
-    let hitStop = 0;
-    let damageFlash = 0;
-    const settings = loadSettings();
-    const hangar = loadHangar();
-    let gameMode = 'endless';
-    let runClock = 0;
-    let combo = 0;
-    let comboTime = 0;
-    let empCooldown = 0;
-    let keyboardAngle = null;
-    let runEnded = false;
-    let build;
-    let nextSpawn = 0;
-    let shotCooldown = 0;
-    let previousFrame = performance.now();
-
-    const droneTypes = makeEnemyRegistry();
-    let runSeed = null;
-    let spawnRandom = Math.random;
-    let behaviorRandom = Math.random;
-
-    const openingWave = {
-      label: 'Первая волна',
-      roster: ['standard', 'scout', 'standard', 'scout']
-    };
-    const wavePatterns = [
-      {
-        label: 'Смешанная волна',
-        roster: ['standard', 'scout', 'armored', 'summoner', 'barrier', 'laser']
-      },
-      {
-        label: 'Минное поле',
-        objective: 'survive',
-        roster: ['scout', 'miner', 'scout', 'standard'],
-        laneOffsets: [-0.12, 0, 0.12, 0],
-        intervals: [0.35, 0.35, 0.6, 2.7]
-      },
-      {
-        label: 'Фланговая атака',
-        objective: 'capture',
-        roster: ['flanker', 'laser'],
-        laneOffsets: [0, 0],
-        oppositeSides: true,
-        intervals: [0.24, 1.76]
-      },
-      {
-        label: 'Стрелки',
-        roster: ['barrier', 'shooter', 'teleporter', 'kamikaze', 'miner'],
-        laneOffsets: [0, -0.07, 0.07, 0.14, 0],
-        intervals: [0.65, 0.55, 0.55, 0.65, 2.6]
-      },
-      {
-        label: 'Волна босса',
-        roster: ['armored', 'standard', 'shooter', 'scout', 'flanker', 'armored']
-      }
-    ];
-    const oppositeEdges = [1, 0, 3, 2];
-    let wave = openingWave;
-    let waveRoster = openingWave.roster;
-    let spawnMixRandom = Math.random;
-    let formationEdge = 0;
-    let formationLane = 0;
-    let formationSide = 1;
-
-    try {
-      best = Number(localStorage.getItem('sector-09-best')) || 0;
-    } catch {
-      // Some browsers restrict storage for files opened directly.
-    }
-
-    function startRound() {
-      level = 1;
-      wavesCleared = 0;
-      sectorHistory.length = 0;
-      gameMode = Object.hasOwn(modes, modeSelect.value) ? modeSelect.value : 'endless';
-      runSeed = gameMode === 'daily' ? dailyRunSeed() : null;
-      const { ship, weapon } = runLoadout(gameMode);
-      runClock = 0;
-      runStartCredits = hangar.credits;
-      runEnded = false;
-      runTimer.hidden = gameMode !== 'timed';
-      score = 0;
-      startedShip = ship.name;
-      rerolls = Number(gameMode !== 'daily' && hangar.perks.includes('reroll'));
-      shield = ship.shield;
-      build = {
-        speed: ship.speed, cooldown: 0.14, bulletSpeed: 745, bulletRadius: 3,
-        radius: 15, pierce: 0, spread: 0, damage: 1, rear: false, side: false,
-        slow: 1, shieldPerLevel: 0, blast: 0,
-        recharge: false, phase: 0.7, killsSinceCharge: 0, ranks: new Map(),
-        nextWaveSpeed: 1, waveSpeed: 1,
-        dashCooldown: ship.dash, dashRange: 1, dashDamage: 0, dashBlast: false, dashRing: false, weapon,
-        empRadius: 205, empRecharge: 15, empStun: 2, empDamage: 0,
-        poisonPools: false, reflect: false,
-        bounces: 0, fireTrail: false, blastArc: false, poison: false, statusDuration: 1
-      };
-      hud.open = false;
-      startLevel();
-    }
-
-    function runLoadout(mode) {
-      if (mode === 'daily') return { ship: ships.scout, weapon: ships.scout.weapon };
-      const ship = ships[hangar.activeShip];
-      return { ship, weapon: ship.weapon };
-    }
-
-    function waveSize(waveLevel) {
-      const late = Math.max(0, waveLevel - lateWaveStart);
-      return firstWaveSize + (Math.min(waveLevel, lateWaveStart) - 1) * 6 + Math.floor(48 * late / (late + 16));
-    }
-
-    function startLevel(layout = arenaLayouts[(level - 1) % arenaLayouts.length]) {
-      activeSector = layout;
-      sectorCondition = conditionFor(level, layout);
-      mission = null;
-      rewardRoll = 0;
-      rerollButton.hidden = true;
-      sectorHistory.push(layout);
-      if (sectorHistory.length > sectorRepeatWindow) sectorHistory.shift();
-      spawnRandom = randomFor('spawn', level);
-      spawnMixRandom = randomFor('roster', level);
-      behaviorRandom = randomFor('behavior', level);
-      sectorState = prepareSector(layout, randomFor('cover', level, layout.label));
-      cover = sectorState.walls;
-      invalidateCoverNavigation();
-      arenaLayoutDisplay.textContent = sectorCondition ? layout.label + ' · ' + sectorCondition.label : layout.label;
-      weaponName.textContent = weapons[build.weapon].name;
-      resetPlayerBeam();
-      weaponStatus.hidden = build.weapon !== 'beam';
-      player.x = layout.spawnPoints.player.x;
-      player.y = layout.spawnPoints.player.y;
-      player.angle = -Math.PI / 2;
-      touchAimAngle = null;
-      drainPool(bullets, releaseBullet);
-      drainPool(particles, particlePool.release);
-      drainPool(enemyShots, enemyShotPool.release);
-      enemies.length = arcs.length = firePatches.length = 0;
-      shockwaves.length = damageLabels.length = railFlashes.length = 0;
-      hitStop = damageFlash = shakeTime = 0;
-      mines.length = beams.length = portals.length = trails.length = poisonPools.length = 0;
-      dashTargets.clear();
-      stopInput();
-      player.radius = build.radius;
-      shotCooldown = invulnerable = 0;
-      dashTime = dashCooldown = trailTimer = waveTime = objectiveTime = 0;
-      bossPending = level % 5 === 0;
-      wave = level === 1 ? openingWave : wavePatterns[(level - 1) % wavePatterns.length];
-      if (layout.objective && !bossPending) {
-        wave = { label: 'Захват реактора', objective: layout.objective, roster: ['barrier', 'laser', 'summoner'],
-          intervals: [0.45, 0.75, 2.4] };
-      }
-      const special = missionFor(level, layout);
-      mission = prepareMission(special);
-      if (mission) wave = { ...wave, label: special.label, objective: mission.id, laneOffsets: undefined };
-      unspawned = wave.objective ? 0 : Math.ceil(waveSize(level) * (sectorCondition?.density ?? 1));
-      objectiveDuration = wave.objective === 'capture' ? Math.min(15, 8 + Math.floor(level / 5))
-        : Math.min(44, 22 + Math.floor(level / 5) * 3);
-      objectiveLabel.textContent = mission ? special.hud : wave.objective === 'survive' ? 'Выжить' : wave.objective === 'capture' ? 'Захват' : 'Цели';
-      waveTypeDisplay.textContent = wave.label;
-      spawned = 0;
-      build.waveSpeed = build.nextWaveSpeed;
-      build.nextWaveSpeed = 1;
-      shield = Math.min(maxShield, Math.max(1, shield) + build.shieldPerLevel + layout.reward +
-        Number(level === 1 && gameMode !== 'daily' && hangar.perks.includes('shield')));
-      nextSpawn = 0.4;
-      combo = comboTime = empCooldown = 0;
-      empMeter.hidden = level <= 5;
-      if (level >= 10) unlockAchievement('sector10');
-      playing = true;
-      if (level > 1) playWaveChord();
-      showFlightInterface();
-      welcome.hidden = true;
-      overlay.hidden = true;
-      resultActions.hidden = true;
-      rewardBuild.hidden = true;
-      rewardBuild.open = false;
-      keyboardAngle = null;
-      choices.hidden = true;
-      choices.replaceChildren();
-      overlay.classList.remove('upgrade-panel');
-      showScores();
-      canvas.focus({ preventScroll: true });
-    }
-
-    function endRound(timed = false, left = false, failure = '') {
-      if (runEnded) return;
-      runEnded = true;
-      earnRunCredits();
-      if (timed && wavesCleared >= timedAchievementWaves) unlockAchievement('timed');
-      rerollButton.hidden = true;
-      copyResultButton.hidden = gameMode !== 'daily';
-      copyResultButton.textContent = 'Скопировать результат';
-      resultText = dailyResultText();
-      playing = false;
-      stopInput();
-      showFlightInterface();
-      title.textContent = timed ? 'Время вышло' : left ? 'Забег завершён' : 'Сектор потерян';
-      message.textContent = `Уровень ${level}. Сбито дронов: ${score}. Рекорд: ${best}.`;
-      message.textContent += ' Кредиты: +' + (hangar.credits - runStartCredits) + '.';
-      if (failure) message.textContent = failure + ' ' + message.textContent;
-      resultActions.hidden = false;
-      overlay.hidden = false;
-      playAgainButton.focus();
-    }
-
-    function showWelcome() {
-      overlay.hidden = true;
-      welcome.hidden = false;
-      welcome.scrollTop = 0;
-      steerMenuShip(0, 0);
-      updateMenu();
-      startButton.focus();
-    }
-
-    function resizeArena() {
-      const bounds = arena.getBoundingClientRect();
-      if (!bounds.width || !bounds.height) return;
-      const nextWidth = Math.max(width, Math.round(height * bounds.width / bounds.height));
-      if (nextWidth !== canvas.width) {
-        const narrowed = nextWidth < canvas.width;
-        canvas.width = nextWidth;
-        arenaBounds.left = (width - nextWidth) / 2;
-        arenaBounds.right = arenaBounds.left + nextWidth;
-        if (narrowed) {
-          player.x = clampArenaX(player.x, 30);
-          for (const enemy of enemies) {
-            if (enemy.x >= arenaBounds.left && enemy.x <= arenaBounds.right) continue;
-            enemy.x = enemy.startX = clampArenaX(enemy.x, enemy.radius);
-          }
-        }
-        invalidateCoverNavigation();
-        spaceBackdrops.clear();
-      }
-      resizeStationDeck(bounds.width, bounds.height);
-      syncPointerPosition();
-    }
-
-    function syncPointerPosition() {
-      if (pointer.clientX === null) return;
-      const bounds = canvas.getBoundingClientRect();
-      if (!bounds.width || !bounds.height) return;
-      const x = (pointer.clientX - bounds.left) / bounds.width;
-      const y = (pointer.clientY - bounds.top) / bounds.height;
-      pointer.x = arenaBounds.left + canvas.width * (portraitView?.matches ? y : x);
-      pointer.y = height * (portraitView?.matches ? 1 - x : y);
-      pointer.inside = x >= 0 && x <= 1 && y >= 0 && y <= 1;
-      canvas.classList.toggle('mouse-aim', pointer.inside);
-    }
-
-    function aim(event) {
-      keyboardAngle = touchAimAngle = null;
-      pointer.clientX = event.clientX;
-      pointer.clientY = event.clientY;
-      syncPointerPosition();
-      orientToAim();
-    }
-
-    function stopInput() {
-      keys.clear();
-      pointer.held = false;
-      playerBeam.visible = false;
-      dashTime = 0;
-      touchSticks.forEach(releaseStick);
-    }
-
-    function showFlightInterface() {
-      arena.classList.toggle('in-flight', playing);
-      hud.hidden = pauseButton.hidden = !playing;
-      touchActions.hidden = !playing || !(touchControls?.matches || touchSeen);
-      empButton.hidden = level <= 5;
-    }
-
-    function movementDirection() {
-      const { x, y } = moveStick.contact ? moveStick : {
-        x: Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft')),
-        y: Number(keys.has('KeyS') || keys.has('ArrowDown')) - Number(keys.has('KeyW') || keys.has('ArrowUp'))
-      };
-      return portraitView?.matches ? { x: y, y: -x } : { x, y };
-    }
-
-    function useEmp() {
-      if (!playing || interrupt.open || settingsDialog.open || level <= 5 || empCooldown > 0) return;
-      empCooldown = build.empRecharge;
-      const radius = build.empRadius;
-      shakeScreen(5);
-      shockwaves.push({ x: player.x, y: player.y, radius, age: 0, color: '#b5edff', flash: true, essential: true });
-      for (let i = enemyShots.length - 1; i >= 0; i--) {
-        const shot = enemyShots[i];
-        if (Math.hypot(shot.x - player.x, shot.y - player.y) > radius) continue;
-        enemyShots.splice(i, 1);
-        enemyShotPool.release(shot);
-      }
-      for (const enemy of enemies) {
-        if (Math.hypot(enemy.x - player.x, enemy.y - player.y) > radius) continue;
-        applyStatus(enemy, 'stun', build.empStun);
-        if (build.empDamage) damageEnemy(enemy, build.empDamage, enemy.x, enemy.y);
-      }
-      clearDefeatedEnemies();
-      playSound('arc', player.x);
-    }
-
-    function startDash() {
-      if (!playing || interrupt.open || dashCooldown > 0) return;
-      const { x, y } = movementDirection();
-      const angle = x || y ? Math.atan2(y, x) : player.angle;
-      dashDirection = { x: Math.cos(angle), y: Math.sin(angle) };
-      dashTargets.clear();
-      dashTime = dashDuration;
-      dashCooldown = build.dashCooldown;
-      invulnerable = Math.max(invulnerable, dashDuration);
-      playSound('dash', player.x);
-      showCombatStatus();
-    }
-
-    function releaseStick(stick) {
-      if (!stick.contact) return;
-      const { id } = stick.contact;
-      stick.contact = null;
-      stick.x = stick.y = 0;
-      stick.indicator.hidden = true;
-      if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
-    }
-
-    function moveStickTo(stick, clientX, clientY) {
-      const dx = clientX - stick.contact.x;
-      const dy = clientY - stick.contact.y;
-      const distance = Math.hypot(dx, dy);
-      const strength = Math.min(1, Math.max(0, (distance - stickDeadZone) / (stickRadius - stickDeadZone)));
-      const scale = strength / (distance || 1);
-      stick.x = dx * scale;
-      stick.y = dy * scale;
-      stick.indicator.style.setProperty('--stick-x', `${stick.x * stickRadius}px`);
-      stick.indicator.style.setProperty('--stick-y', `${stick.y * stickRadius}px`);
-      if (stick === aimStick && strength > 0) {
-        keyboardAngle = null;
-        touchAimAngle = player.angle = portraitView?.matches ? Math.atan2(-dx, dy) : Math.atan2(dy, dx);
-      }
-    }
-
-    function startTouch(event) {
-      const bounds = arena.getBoundingClientRect();
-      const x = event.clientX - bounds.left;
-      const y = event.clientY - bounds.top;
-      const stick = x < bounds.width / 2 ? moveStick : aimStick;
-      if (stick.contact) return;
-      stick.contact = { id: event.pointerId, x: event.clientX, y: event.clientY };
-      stick.indicator.style.left = `${x}px`;
-      stick.indicator.style.top = `${y}px`;
-      stick.indicator.hidden = false;
-      moveStickTo(stick, event.clientX, event.clientY);
-      canvas.setPointerCapture(event.pointerId);
-      if (stick === aimStick) {
-        keyboardAngle = null;
-        touchAimAngle = player.angle;
-      }
-    }
-
-    function endPointer(event) {
-      if (event.pointerType === 'touch') {
-        const stick = touchSticks.find(({ contact }) => contact?.id === event.pointerId);
-        if (stick) releaseStick(stick);
-      } else if (event.type === 'pointercancel' || event.button === 0) {
-        pointer.held = false;
-      }
-    }
-
-    function playFromMenu() {
-      enableAudio();
-      startRound();
-    }
-
-    startButton.addEventListener('click', playFromMenu);
-    playAgainButton.addEventListener('click', playFromMenu);
-    document.querySelector('#return-menu').addEventListener('click', showWelcome);
-    bindSettings();
-    function syncFullscreenButton() {
-      fullscreenButton.hidden = !document.fullscreenEnabled;
-      fullscreenButton.textContent = document.fullscreenElement ? 'Выйти из полноэкранного режима' : 'Во весь экран';
-    }
-
-    fullscreenButton.addEventListener('click', async () => {
-      try {
-        if (document.fullscreenElement) await document.exitFullscreen();
-        else await document.documentElement.requestFullscreen();
-      } catch {
-        // The arena already fills the viewport when the browser blocks fullscreen.
-      }
-    });
-    document.addEventListener('fullscreenchange', () => {
-      syncFullscreenButton();
-      resizeArena();
-    });
-    function openSettings() {
-      stopInput();
-      settingsDialog.showModal();
-    }
-    document.querySelector('#settings-open').addEventListener('click', openSettings);
-    document.querySelector('#settings-pause').addEventListener('click', openSettings);
-    function updateMenu() {
-      dailyReset.hidden = modeSelect.value !== 'daily';
-      if (!dailyReset.hidden) dailyReset.textContent = `Сброс в ${dailyResetTime()} по местному времени.`;
-      const { weapon } = runLoadout(modeSelect.value);
-      menuWeapon.textContent = weapons[weapon].name;
-      drawMenuShip(weapon);
-    }
-
-    function steerMenuShip(x, y) {
-      menuFlight.style.setProperty('--ship-x', `${Math.round(x * 26)}px`);
-      menuFlight.style.setProperty('--ship-y', `${Math.round(y * 16)}px`);
-      menuFlight.style.setProperty('--ship-bank', `${x * 5 + y * 2}deg`);
-    }
-
-    welcome.addEventListener('pointermove', (event) => {
-      if (event.pointerType !== 'mouse' || !effectsActive()) return;
-      const bounds = welcome.getBoundingClientRect();
-      const x = (event.clientX - bounds.left) * 2 / bounds.width - 1;
-      const y = (event.clientY - bounds.top) * 2 / bounds.height - 1;
-      steerMenuShip(x, y);
-    });
-    welcome.addEventListener('pointerleave', () => steerMenuShip(0, 0));
-    modeSelect.addEventListener('change', updateMenu);
-    document.querySelector('#close-settings').addEventListener('click', () => settingsDialog.close());
-    document.querySelector('#hangar-open').addEventListener('click', showHangar);
-    document.querySelector('#close-hangar').addEventListener('click', () => hangarDialog.close());
-    empButton.addEventListener('click', useEmp);
-    dashButton.addEventListener('click', startDash);
-    pauseButton.addEventListener('click', () => showInterrupt());
-    document.querySelector('#leave-run').addEventListener('click', () => {
-      returnToPause = true;
-      showInterrupt('leave');
-    });
-    document.querySelector('#confirm-leave').addEventListener('click', () => {
-      closeInterrupt();
-      endRound(false, true);
-    });
-    resumeButton.addEventListener('click', dismissInterrupt);
-    restartButton.addEventListener('click', () => {
-      closeInterrupt();
-      enableAudio();
-      startRound();
-    });
-    interrupt.addEventListener('cancel', (event) => {
-      event.preventDefault();
-      dismissInterrupt();
-    });
-    window.addEventListener('keydown', (event) => {
-      if (event.ctrlKey || event.metaKey || event.altKey || settingsDialog.open || hangarDialog.open) return;
-      if (playing && !interrupt.open && ['KeyJ', 'KeyK', 'KeyL', 'KeyQ'].includes(event.code)) {
-        event.preventDefault();
-        if (event.code === 'KeyQ') useEmp();
-        else keys.add(event.code);
-        return;
-      }
-      if (event.code === 'Escape' && (playing || interrupt.open)) {
-        event.preventDefault();
-        if (event.repeat) return;
-        if (interrupt.open) dismissInterrupt();
-        else showInterrupt();
-      } else if (event.code === 'KeyR' && !event.repeat && interruptAction === 'pause' && (playing || !choices.hidden)) {
-        returnToPause = interrupt.open;
-        showInterrupt('restart');
-      } else if (playing && !interrupt.open && (event.code === 'ShiftLeft' || event.code === 'ShiftRight' ||
-          (event.code === 'Space' && !event.target?.closest?.('button, summary, select, input')))) {
-        event.preventDefault();
-        if (!event.repeat) startDash();
-      } else if (playing && !interrupt.open && movementKeys.has(event.code)) {
-        event.preventDefault();
-        keys.add(event.code);
-      }
-    });
-    window.addEventListener('keyup', (event) => keys.delete(event.code));
-    window.addEventListener('blur', stopInput);
-    window.addEventListener('resize', resizeArena);
-    window.addEventListener('scroll', syncPointerPosition, { passive: true });
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && !welcome.hidden) updateMenu();
-      if (!document.hidden || !playing) return;
-      if (interruptAction !== 'pause') returnToPause = true;
-      else if (!interrupt.open) showInterrupt();
-    });
-    window.addEventListener('pointermove', (event) => {
-      if (!playing || interrupt.open || settingsDialog.open) return;
-      if (event.pointerType === 'touch') {
-        const stick = touchSticks.find(({ contact }) => contact?.id === event.pointerId);
-        if (stick) moveStickTo(stick, event.clientX, event.clientY);
-      } else if (!aimStick.contact) {
-        aim(event);
-      }
-    });
-    arena.addEventListener('pointerdown', (event) => {
-      if (!playing || interrupt.open || settingsDialog.open || event.button !== 0) return;
-      if (event.target !== canvas && event.target !== arena) return;
-      if (event.pointerType === 'touch') {
-        enableAudio();
-        touchSeen = true;
-        showFlightInterface();
-        startTouch(event);
-        return;
-      }
-      if (event.target !== canvas || aimStick.contact) return;
-      enableAudio();
-      aim(event);
-      pointer.held = true;
-      if (shotCooldown <= 0) fire();
-    });
-    canvas.addEventListener('pointerleave', () => {
-      pointer.inside = false;
-      canvas.classList.remove('mouse-aim');
-    });
-    window.addEventListener('pointerup', endPointer);
-    window.addEventListener('pointercancel', endPointer);
-    canvas.addEventListener('lostpointercapture', endPointer);
-
-    function frame(now) {
-      // Small simulation steps keep collision checks reliable when frames are slow.
-      const elapsed = Math.min((now - previousFrame) / 1000, 0.05);
-      let remaining = elapsed;
-      previousFrame = now;
-      const paused = interrupt.open || settingsDialog.open || hangarDialog.open;
-      updateMusic(playing && !paused);
-      if (!playing && !paused) ageEffects(remaining);
-      if (!effectsActive()) hitStop = 0;
-      if (playing && !paused && hitStop > 0) {
-        const frozen = Math.min(remaining, hitStop);
-        hitStop -= frozen;
-        remaining -= frozen;
-      }
-      while (playing && !paused && hitStop <= 0 && remaining > 0) {
-        const step = Math.min(remaining, 1 / 120);
-        update(step);
-        remaining -= step;
-      }
-      if (!paused) shakeTime = Math.max(0, shakeTime - elapsed);
-      draw();
-      requestAnimationFrame(frame);
-    }
-
-    copyResultButton.addEventListener('click', copyDailyResult);
-    rerollButton.addEventListener('click', rerollRewards);
-    resizeArena();
-    loadGameArt();
-    syncFullscreenButton();
-    updateMenu();
-    showScores();
-    requestAnimationFrame(frame);
+    const entry = document.createElement('script');
+    if (location.protocol === 'file:') entry.src = 'offline.js';
+    else { entry.type = 'module'; entry.src = 'src/start.js'; }
+    document.body.append(entry);
   </script>
 </body>
 </html>

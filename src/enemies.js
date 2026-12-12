@@ -1,4 +1,18 @@
-'use strict';
+import { state } from './state.js';
+import { coverIntersection, takeHit } from './combat.js';
+import { recordHullHit } from './hull-effects.js';
+import { hitEffect, spawnParticles } from './effects.js';
+import { playSound } from './audio.js';
+import { waveTypeDisplay, width, height, arenaBounds, ctx } from './dom.js';
+import { droneTypes } from './registry.js';
+import { coral, attackColor, laserColor, bossColor, bossVolley, oppositeEdges, bossVulnerability, bossShieldSpeed, bossOpening, laserWidth, laserWindup, shooterWindup, mineFuse } from './config.js';
+import { lateWaveStart } from './rules.js';
+import { transmit } from './radio.js';
+import { drawBossShield } from './render.js';
+import { clampArenaX, clearPoint } from './maps.js';
+import { shuffled } from './progression.js';
+import { flightInfo, motherShip } from './campaign.js';
+import { enemyShotPool } from './weapons.js';
 
 const enemyStatuses = {
   burn: { damage: 1, interval: 0.55, color: '#ff9e65' },
@@ -49,10 +63,14 @@ function damageEnemy(enemy, amount, x, y, angle) {
   if (enemy.ward?.health > 0 && !enemy.ward.statuses?.stun &&
       Math.hypot(enemy.x - enemy.ward.x, enemy.y - enemy.ward.y) < 160 &&
       coverIntersection(enemy.x, enemy.y, enemy.ward.x - enemy.x, enemy.ward.y - enemy.y) === Infinity) amount *= 0.45;
+  if (enemy.fleet && enemy.type === 'armored' && angle !== undefined &&
+      Math.cos(angle - enemy.angle) < -0.5) amount *= 0.5;
   const dealt = Math.min(amount, enemy.health);
   if (dealt <= 0) return;
   enemy.health -= dealt;
-  enemy.lastDamage = runClock;
+  if (enemy.modules && enemy.health > 0) damageBossModule(enemy, x, y, dealt);
+  if (enemy.health > 0) recordHullHit(enemy, x, y);
+  enemy.lastDamage = state.run.runClock;
   enemy.flash = 0.085;
   if (angle !== undefined && enemy.type !== 'boss') {
     enemy.recoilX = Math.cos(angle) * 112;
@@ -81,17 +99,69 @@ function updateFlanker(enemy, targetX, targetY, dt) {
   advanceDrone(enemy, enemy.angle, step);
 }
 
+function updateInterceptor(enemy, dx, dy, dt) {
+  if (enemy.charge > 0) {
+    enemy.charge -= dt;
+    if (enemy.charge <= 0) enemy.dash = 0.32;
+    return;
+  }
+  if (enemy.dash > 0) {
+    const step = enemy.speed * 2.25 * Math.min(dt, enemy.dash);
+    enemy.dash -= dt;
+    if (!moveDrone(enemy, Math.cos(enemy.angle) * step, Math.sin(enemy.angle) * step)) enemy.dash = 0;
+    return;
+  }
+  enemy.cooldown -= dt;
+  const distance = Math.hypot(dx, dy);
+  if (enemy.cooldown <= 0 && distance > 75 && distance < 235 &&
+      coverIntersection(enemy.x, enemy.y, dx, dy, enemy.radius) === Infinity) {
+    enemy.angle = Math.atan2(dy, dx);
+    enemy.charge = 0.38;
+    enemy.cooldown = 1.6;
+    return;
+  }
+  updateFlanker(enemy, dx, dy, dt);
+}
+
 function updateMiner(enemy, targetX, targetY, dt) {
   armMine(enemy, dt);
   updateDrone(enemy, targetX, targetY, dt);
 }
 
+const moduleBearing = 0.65;
+
+function damageBossModule(enemy, x, y, damage) {
+  const dx = x - enemy.x, dy = y - enemy.y;
+  // Area damage and status ticks at the core don't target external parts.
+  if (Math.hypot(dx, dy) < enemy.radius * 0.45) return;
+  const bearing = Math.atan2(dy, dx) - enemy.angle;
+  for (const part of enemy.modules) {
+    if (!part.hp || Math.cos(bearing - part.side * moduleBearing) < Math.cos(0.39)) continue;
+    part.hp = Math.max(0, part.hp - damage);
+    if (!part.hp) {
+      state.run.shockwaves.push({ x, y, age: 0, radius: enemy.radius, color: enemy.variant.trim, explosion: true });
+      spawnParticles(x, y, enemy.variant.trim, 12, undefined, false, true);
+      playSound('explosion', x);
+    }
+    return;
+  }
+}
+
 function updateBoss(enemy, targetX, targetY, dt) {
   if (!enemy.enraged && enemy.health <= enemy.maxHealth / 2 && !(enemy.windup > 0)) {
     enemy.enraged = true;
+    enemy.phaseStarted = state.run.waveTime;
     waveTypeDisplay.textContent = 'Босс · вторая фаза';
+    transmit(30);
     enterDrone(enemy.variant.reinforcements[0], 2, 0.33, 1);
     enterDrone(enemy.variant.reinforcements[1], 3, 0.67, -1);
+    playSound('boss', enemy.x);
+  } else if (enemy.enraged && !enemy.critical && enemy.health <= enemy.maxHealth / 4 && !(enemy.windup > 0)) {
+    enemy.critical = true;
+    enemy.phaseStarted = state.run.waveTime;
+    waveTypeDisplay.textContent = 'Босс · третья фаза';
+    transmit(31);
+    enemy.cooldown = Math.min(enemy.cooldown, 0.45);
     playSound('boss', enemy.x);
   }
   updateShooter(enemy, targetX, targetY, dt);
@@ -104,27 +174,29 @@ function deployTurrets(enemy) {
   for (const x of [width * 0.24, width * 0.76]) {
     const y = height / 2;
     if (coverIntersection(x, y, 0, 0, 18) === Infinity) {
-      sectorState.hazards.push({ type: 'turret', x, y, radius: 32, phase: x < width / 2 ? 1 : 2 });
+      state.run.sectorState.hazards.push({ type: 'turret', x, y, radius: 32, phase: x < width / 2 ? 1 : 2 });
     }
   }
 }
 
 function summonBossDrones(enemy, dt) {
   enemy.summonTimer -= dt;
-  if (enemy.summonTimer > 0 || enemies.length >= 7) return;
-  enemy.summonTimer = enemy.enraged ? 3.2 : 5;
-  enterDrone('kamikaze', 2, 0.4, 1);
-  enterDrone('scout', 3, 0.6, -1);
+  if (enemy.summonTimer > 0 || state.run.enemies.length >= 7) return;
+  enemy.summonTimer = enemy.critical ? 2.6 : enemy.enraged ? 3.2 : 5;
+  const drones = enemy.variant.flagship ? ['interceptor', 'flanker'] : ['kamikaze', 'scout'];
+  enemy.modules.forEach((part, i) => {
+    if (part.hp) enterDrone(drones[i], 2 + i, i ? 0.6 : 0.4, -part.side);
+  });
 }
 
 const bossVariants = [
-  { name: 'Страж сектора', shield: 'rotating', speed: 155, reinforcements: ['scout', 'flanker'] },
-  { name: 'Командир роя', shield: 'volley', speed: 122, reinforcements: ['summoner', 'scout'],
-    afterUpdate: summonBossDrones },
-  { name: 'Призма', shield: 'volley', speed: 127, reinforcements: ['laser', 'teleporter'],
-    laser: true, rays: [-0.38, 0, 0.38] },
-  { name: 'Турель «Зенит»', shield: 'rotating', speed: 54, reinforcements: ['barrier', 'miner'],
-    turret: true, afterUpdate: deployTurrets }
+  { name: 'Страж сектора', trim: '#c6a5ff', shield: 'rotating', speed: 155, reinforcements: ['scout', 'flanker'], module: 'Орудия' },
+  { name: 'Командир роя', trim: '#ffcb68', shield: 'volley', speed: 122, reinforcements: ['summoner', 'scout'],
+    module: 'Ангары', hangarsOnly: true, afterUpdate: summonBossDrones },
+  { name: 'Призма', trim: '#74eaff', shield: 'volley', speed: 127, reinforcements: ['laser', 'teleporter'],
+    module: 'Излучатели', laser: true, rays: [-0.38, 0, 0.38] },
+  { name: 'Турель «Зенит»', trim: '#ff9672', shield: 'rotating', speed: 54, reinforcements: ['barrier', 'miner'],
+    module: 'Батареи', turret: true, afterUpdate: deployTurrets }
 ];
 
 function usesLaser(enemy) {
@@ -133,10 +205,10 @@ function usesLaser(enemy) {
 
 function updateSummoner(enemy, targetX, targetY, dt) {
   enemy.cooldown -= dt;
-  if (enemy.cooldown <= 0 && enemies.length < 26 && enemy.summons < 3) {
+  if (enemy.cooldown <= 0 && state.run.enemies.length < 26 && enemy.summons < 3) {
     enemy.summons++;
     enemy.cooldown = 2.8;
-    enterDrone('scout', Math.floor(behaviorRandom() * activeSector.spawnPoints.edges.length), behaviorRandom(), 1);
+    enterDrone('scout', Math.floor(state.run.behaviorRandom() * state.run.activeSector.spawnPoints.edges.length), state.run.behaviorRandom(), 1);
   }
   updateDrone(enemy, targetX, targetY, dt);
 }
@@ -145,19 +217,19 @@ function updateTeleporter(enemy, targetX, targetY, dt) {
   enemy.cooldown -= dt;
   if (enemy.cooldown <= 0) {
     enemy.cooldown = 2.6;
-    const angle = behaviorRandom() * Math.PI * 2;
-    const x = player.x + Math.cos(angle) * 200;
-    const y = player.y + Math.sin(angle) * 200;
+    const angle = state.run.behaviorRandom() * Math.PI * 2;
+    const x = state.player.x + Math.cos(angle) * 200;
+    const y = state.player.y + Math.sin(angle) * 200;
     if (x > arenaBounds.left + 40 && x < arenaBounds.right - 40 && y > 40 && y < height - 40 &&
         coverIntersection(x, y, 0, 0, enemy.radius) === Infinity) {
-      portals.push({ x: enemy.x, y: enemy.y, color: enemy.color, life: 0.36 });
+      state.run.portals.push({ x: enemy.x, y: enemy.y, color: enemy.color, life: 0.36 });
       enemy.x = enemy.startX = x;
       enemy.y = enemy.startY = y;
       enemy.waypoint = null;
-      portals.push({ x, y, color: enemy.color, life: 0.36 });
+      state.run.portals.push({ x, y, color: enemy.color, life: 0.36 });
     }
   }
-  updateDrone(enemy, player.x - enemy.x, player.y - enemy.y, dt);
+  updateDrone(enemy, state.player.x - enemy.x, state.player.y - enemy.y, dt);
 }
 
 function barrierBlocks(enemy, x, y) {
@@ -166,19 +238,19 @@ function barrierBlocks(enemy, x, y) {
 }
 
 function barrierShieldDown(enemy) {
-  return enemy.barrierDisabledUntil > runClock;
+  return enemy.barrierDisabledUntil > state.run.runClock;
 }
 
 function barrierHeat(enemy) {
   if (!enemy.barrierHeat) return 0;
-  return Math.max(0, enemy.barrierHeat - (runClock - enemy.barrierHeatTime) * 0.6);
+  return Math.max(0, enemy.barrierHeat - (state.run.runClock - enemy.barrierHeatTime) * 0.6);
 }
 
 function heatBarrier(enemy) {
   const heat = barrierHeat(enemy) + 0.34;
   enemy.barrierHeat = heat < 1 ? heat : 0;
-  enemy.barrierHeatTime = runClock;
-  if (heat >= 1) enemy.barrierDisabledUntil = runClock + 1.8;
+  enemy.barrierHeatTime = state.run.runClock;
+  if (heat >= 1) enemy.barrierDisabledUntil = state.run.runClock + 1.8;
 }
 
 function updateKamikaze(enemy, targetX, targetY, dt) {
@@ -187,9 +259,9 @@ function updateKamikaze(enemy, targetX, targetY, dt) {
     enemy.flash = 0.04;
     if (enemy.cooldown <= 0) {
       enemy.health = 0;
-      shockwaves.push({ x: enemy.x, y: enemy.y, age: 0, radius: 112, color: enemy.color, flash: true });
+      state.run.shockwaves.push({ x: enemy.x, y: enemy.y, age: 0, radius: 112, color: enemy.color, flash: true });
       playSound('explosion', enemy.x);
-      if (dashTime <= 0 && invulnerable <= 0) return takeHit();
+      if (state.player.dashTime <= 0 && state.player.invulnerable <= 0) return takeHit();
     }
     return;
   }
@@ -235,6 +307,7 @@ function drone(radius, speed, health, color, draw, update = updateDrone, extra =
 function makeEnemyRegistry() {
   return {
     standard: drone(14, 144, 1, coral, droneShape(hull)),
+    interceptor: drone(12, 240, 1, '#54ffdf', droneShape(arrowHull), updateInterceptor),
     scout: drone(10, 225, 1, '#f6d36b', droneShape(arrowHull)),
     armored: drone(21, 109, 3, '#b3a5ff', droneShape(armoredHull, (enemy) => {
       for (let i = 0; i < enemy.health; i++) ctx.fillRect(-8, -7 + i * 6, 15, 3);
@@ -270,48 +343,48 @@ function makeEnemyRegistry() {
 }
 
 function spawnEnemy() {
-  const slot = spawned % wave.roster.length;
-  if (slot === 0) waveRoster = varyRoster(wave, spawnMixRandom);
-  let type = waveRoster[slot];
-  const late = Math.max(0, level - 10);
-  if (late && spawned % Math.max(6, 12 - Math.floor(late / 4)) === 4) {
-    type = Math.floor(spawnMixRandom() * 2) === 0 ? 'healer' : 'linker';
+  const slot = state.run.spawned % state.run.wave.roster.length;
+  if (slot === 0) state.run.waveRoster = varyRoster(state.run.wave, state.run.spawnMixRandom);
+  let type = state.run.waveRoster[slot];
+  const late = Math.max(0, state.run.level - 10);
+  if (!state.run.wave.fleet && late && state.run.spawned % Math.max(6, 12 - Math.floor(late / 4)) === 4) {
+    type = Math.floor(state.run.spawnMixRandom() * 2) === 0 ? 'healer' : 'linker';
   }
-  if (slot === 0 || !wave.laneOffsets) {
-    formationEdge = Math.floor(spawnRandom() * activeSector.spawnPoints.edges.length);
-    formationLane = wave.laneOffsets ? 0.2 + spawnRandom() * 0.6 : spawnRandom();
-    formationSide = spawnRandom() < 0.5 ? -1 : 1;
+  if (slot === 0 || !state.run.wave.laneOffsets) {
+    state.run.formationEdge = Math.floor(state.run.spawnRandom() * state.run.activeSector.spawnPoints.edges.length);
+    state.run.formationLane = state.run.wave.laneOffsets ? 0.2 + state.run.spawnRandom() * 0.6 : state.run.spawnRandom();
+    state.run.formationSide = state.run.spawnRandom() < 0.5 ? -1 : 1;
   }
-  const edge = wave.oppositeSides && slot === 1 ? oppositeEdges[formationEdge] : formationEdge;
-  const lane = formationLane + (wave.laneOffsets?.[slot] ?? 0);
+  const edge = state.run.wave.oppositeSides && slot === 1 ? oppositeEdges[state.run.formationEdge] : state.run.formationEdge;
+  const lane = state.run.formationLane + (state.run.wave.laneOffsets?.[slot] ?? 0);
   const eliteChance = Math.min(0.42, 0.06 + late * 0.013);
-  const elite = late && type !== 'kamikaze' && spawnMixRandom() < eliteChance
-    ? (spawnMixRandom() < 0.5 ? 'plated' : 'regenerating') : null;
-  const enemy = enterDrone(type, edge, lane, formationSide, spawnRandom, elite);
-  enemy.assault = mission?.id === 'defend' && spawned % 3 < 2 && ['standard', 'scout', 'armored', 'barrier'].includes(type);
-  spawned++;
-  return wave.intervals?.[slot] ?? 1;
+  const elite = late && type !== 'kamikaze' && state.run.spawnMixRandom() < eliteChance
+    ? (state.run.spawnMixRandom() < 0.5 ? 'plated' : 'regenerating') : null;
+  const enemy = enterDrone(type, edge, lane, state.run.formationSide, state.run.spawnRandom, elite);
+  enemy.assault = state.run.mission?.id === 'defend' && state.run.spawned % 3 < 2 && ['standard', 'scout', 'armored', 'barrier'].includes(type);
+  state.run.spawned++;
+  return state.run.wave.intervals?.[slot] ?? 1;
 }
 
-function enterDrone(type, edge, lane, side, random = behaviorRandom, elite = null) {
+function enterDrone(type, edge, lane, side, random = state.run.behaviorRandom, elite = null) {
   const definition = droneTypes[type];
   const { speed, cooldown } = definition;
   const radius = definition.radius * (elite ? 1.24 : 1);
-  const late = Math.max(0, level - 10);
-  const durabilityBonus = definition.health > 1 ? Math.min(3, Math.floor(Math.max(0, level - lateWaveStart) / 8)) : 0;
+  const late = Math.max(0, state.run.level - 10);
+  const durabilityBonus = definition.health > 1 ? Math.min(3, Math.floor(Math.max(0, state.run.level - lateWaveStart) / 8)) : 0;
   const eliteBonus = elite ? 2 + Math.floor(Math.sqrt(late)) + Number(elite === 'plated') * 2 : 0;
   const health = definition.health + durabilityBonus + eliteBonus;
-  const speedBonus = Math.min((level - 1) * 5, 65, Math.max(22, 225 - speed));
+  const speedBonus = Math.min((state.run.level - 1) * 5, 65, Math.max(22, 225 - speed));
   const color = elite === 'plated' ? '#ffd176' : elite === 'regenerating' ? '#82ff9f' : definition.color;
-  const { x, y } = activeSector.spawnPoints.edges[edge](lane, radius + 3);
+  const { x, y } = state.run.activeSector.spawnPoints.edges[edge](lane, radius + 3);
   const enemy = {
-    x, y, type, radius, health, maxHealth: health, color, elite, angle: 0,
+    x, y, type, fleet: state.run.wave.fleet, radius, health, maxHealth: health, color, elite, angle: 0,
     side, entryTimer: 0.23,
-    speed: (speed + random() * 20 + speedBonus) * build.slow,
+    speed: (speed + random() * 20 + speedBonus) * state.player.build.slow,
     windup: 0, cooldown, summons: 0
   };
-  enemies.push(enemy);
-  portals.push({ x: clampArenaX(x, 12), y: Math.max(12, Math.min(height - 12, y)),
+  state.run.enemies.push(enemy);
+  state.run.portals.push({ x: clampArenaX(x, 12), y: Math.max(12, Math.min(height - 12, y)),
     color, life: 0.36, edge });
   return enemy;
 }
@@ -323,9 +396,9 @@ const relatedDrones = {
 };
 
 function varyRoster(pattern, random) {
-  if (level === 1) return pattern.roster;
+  if (state.run.level === 1) return pattern.roster;
   const roster = pattern.laneOffsets ? pattern.roster.slice() : shuffled(pattern.roster, random);
-  if (!pattern.oppositeSides && random() < 0.65) {
+  if (!pattern.fleet && !pattern.oppositeSides && random() < 0.65) {
     const slot = Math.floor(random() * roster.length);
     roster[slot] = relatedDrones[roster[slot]] ?? roster[slot];
   }
@@ -333,9 +406,10 @@ function varyRoster(pattern, random) {
 }
 
 function updateSupport(enemy, targetX, targetY, dt) {
-  let nearest = 150;
+  const repair = enemy.fleet && enemy.type === 'healer';
+  let nearest = repair ? 340 : 150;
   let ally;
-  for (const other of enemies) {
+  for (const other of state.run.enemies) {
     if (other === enemy || other.health <= 0 || other.type === 'boss' || other.entryTimer > 0 ||
         other.type === 'healer' || other.type === 'linker') continue;
     if (enemy.type === 'healer' && !(other.health < other.maxHealth)) continue;
@@ -347,17 +421,26 @@ function updateSupport(enemy, targetX, targetY, dt) {
     ally = other;
   }
   if (enemy.supportTarget?.ward === enemy) enemy.supportTarget.ward = null;
+  if (repair && ally && nearest > 120) {
+    enemy.supportTarget = null;
+    updateDrone(enemy, ally.x - enemy.x, ally.y - enemy.y, dt);
+    return;
+  }
   enemy.supportTarget = ally;
   if (ally && enemy.type === 'linker') ally.ward = enemy;
   if (ally && enemy.type === 'healer') ally.health = Math.min(ally.maxHealth, ally.health + dt * 1.45);
+  if (repair && ally) {
+    enemy.angle = Math.atan2(ally.y - enemy.y, ally.x - enemy.x);
+    return;
+  }
   if (Math.hypot(targetX, targetY) > 180) updateDrone(enemy, targetX, targetY, dt);
   else if (Math.hypot(targetX, targetY) < 105) updateDrone(enemy, -targetX, -targetY, dt);
 }
 
 function enemyTerrainSpeed(enemy) {
-  if (!sectorCondition?.wallBoost) return 1;
+  if (!state.run.sectorCondition?.wallBoost) return 1;
   if (enemy.x - arenaBounds.left < 72 || arenaBounds.right - enemy.x < 72 ||
-      enemy.y < 72 || height - enemy.y < 72 || !clearPoint(enemy, cover, 45)) return 1.27;
+      enemy.y < 72 || height - enemy.y < 72 || !clearPoint(enemy, state.run.cover, 45)) return 1.27;
   return 1;
 }
 
@@ -365,23 +448,26 @@ function overlaps(a, b) {
   return (a.x - b.x) ** 2 + (a.y - b.y) ** 2 <= (a.radius + b.radius) ** 2;
 }
 
-function spawnBoss() {
-  const variant = bossVariants[(level / 5 - 1) % bossVariants.length];
-  const y = player.y < height / 2 ? height - 58 : 58;
+function spawnBoss(testVariant) {
+  const tier = testVariant ? 0 : state.run.gameMode === 'campaign' ? flightInfo().index : state.run.level / 5 - 1;
+  const variant = testVariant ?? (state.run.gameMode === 'campaign' && state.run.sortie === 25 ? motherShip : bossVariants[tier % bossVariants.length]);
+  const radius = variant.flagship ? 70 : 38;
+  const y = state.player.y < height / 2 ? height - radius - 20 : radius + 20;
   const x = [width / 2, width / 4, width * 0.75].find((candidate) =>
-    coverIntersection(candidate, y, 0, 0, 40) === Infinity) ?? width / 2;
-  const tier = level / 5 - 1;
-  const maxHealth = 16 + Math.min(26, tier * 4) + Math.floor(12 * Math.log1p(Math.max(0, tier - 7) / 3));
+    coverIntersection(candidate, y, 0, 0, radius + 2) === Infinity) ?? width / 2;
+  const maxHealth = variant.flagship ? 48 : 16 + Math.min(26, tier * 4) + Math.floor(12 * Math.log1p(Math.max(0, tier - 7) / 3));
   const shieldMode = variant.shield;
-  enemies.push({
-    type: 'boss', name: variant.name, variant, x, y, radius: 38, speed: variant.speed * build.slow, color: bossColor,
-    summonTimer: 4,
+  state.run.enemies.push({
+    type: 'boss', name: variant.name, variant, x, y, radius, speed: variant.speed * state.player.build.slow, color: bossColor,
+    modules: [-1, 1].map(side => ({ side, hp: Math.ceil(maxHealth / 8), maxHp: Math.ceil(maxHealth / 8) })),
+    summonTimer: 4, arrived: state.run.waveTime,
     health: maxHealth, maxHealth, angle: 0, shieldMode, shieldAngle: 0,
     vulnerableTime: 0, windup: 0, cooldown: 0.8
   });
   if (shieldMode === 'volley') waveTypeDisplay.textContent = 'Босс уязвим после залпа';
-  bossPending = false;
-  portals.push({ x, y, color: bossColor, life: 0.36 });
+  state.run.bossPending = false;
+  state.run.portals.push({ x, y, color: variant.trim, life: 0.36 });
+  if (state.run.gameMode === 'campaign') transmit(25 + flightInfo().index);
   playSound('boss', x);
 }
 
@@ -409,11 +495,11 @@ function moveDrone(enemy, dx, dy) {
 }
 
 function steerAroundCover(enemy, targetX, targetY) {
-  if (navigationCover !== cover) invalidateCoverNavigation();
-  if (enemy.navigationRevision !== navigationRevision) {
+  if (state.runtime.navigationCover !== state.run.cover) invalidateCoverNavigation();
+  if (enemy.navigationRevision !== state.runtime.navigationRevision) {
     enemy.waypoint = null;
     enemy.routeRetry = 0;
-    enemy.navigationRevision = navigationRevision;
+    enemy.navigationRevision = state.runtime.navigationRevision;
   }
   const { x, y, radius } = enemy;
   if (coverIntersection(x, y, targetX, targetY, radius) === Infinity) {
@@ -424,7 +510,7 @@ function steerAroundCover(enemy, targetX, targetY) {
   let goalX = x + targetX;
   let goalY = y + targetY;
   // Large drones may need to approach a player who is hugging a wall.
-  for (const wall of cover) {
+  for (const wall of state.run.cover) {
     const left = goalX - (wall.x - radius);
     const right = wall.x + wall.width + radius - goalX;
     const top = goalY - (wall.y - radius);
@@ -442,30 +528,28 @@ function steerAroundCover(enemy, targetX, targetY) {
     break;
   }
 
-  if (!enemy.waypoint && (enemy.routeRetry ?? 0) <= waveTime) {
+  if (!enemy.waypoint && (enemy.routeRetry ?? 0) <= state.run.waveTime) {
     enemy.waypoint = findCoverWaypoint(x, y, goalX, goalY, radius);
-    if (!enemy.waypoint) enemy.routeRetry = waveTime + 0.12;
+    if (!enemy.waypoint) enemy.routeRetry = state.run.waveTime + 0.12;
   }
   const waypoint = enemy.waypoint;
   return waypoint ? Math.atan2(waypoint.y - y, waypoint.x - x) : Math.atan2(targetY, targetX);
 }
 
 const visibilityGraphs = new Map();
-let navigationCover;
-let navigationRevision = 0;
 
 function invalidateCoverNavigation() {
   visibilityGraphs.clear();
-  navigationCover = cover;
-  navigationRevision++;
+  state.runtime.navigationCover = state.run.cover;
+  state.runtime.navigationRevision++;
 }
 
 function coverVisibilityGraph(radius) {
-  if (navigationCover !== cover) invalidateCoverNavigation();
+  if (state.runtime.navigationCover !== state.run.cover) invalidateCoverNavigation();
   if (visibilityGraphs.has(radius)) return visibilityGraphs.get(radius);
   const margin = radius + 6;
   const corners = [];
-  for (const wall of cover) {
+  for (const wall of state.run.cover) {
     for (const cx of [wall.x - margin, wall.x + wall.width + margin]) {
       for (const cy of [wall.y - margin, wall.y + wall.height + margin]) {
         if (coverIntersection(cx, cy, 0, 0, radius) === Infinity) {
@@ -552,12 +636,13 @@ function updateShooter(enemy, targetX, targetY, dt) {
     if (enemy.windup <= 0) {
       if (usesLaser(enemy)) {
         for (const offset of volleyOffsets(enemy)) {
-          beams.push({ ...attackRay(enemy, offset, laserWidth / 2), life: 0.19, hit: false });
+          state.run.beams.push({ ...attackRay(enemy, offset, laserWidth / 2), life: 0.19, hit: false });
         }
         playSound('laser', enemy.x);
       } else fireEnemyVolley(enemy);
       if (enemy.shieldMode === 'volley') enemy.vulnerableTime = bossVulnerability + enemy.windup;
       enemy.cooldown = usesLaser(enemy) ? (enemy.enraged ? 1.65 : 2.2) : enemy.enraged ? 1.05 : 1.65;
+      if (enemy.critical) enemy.cooldown *= 0.76;
     }
     return;
   }
@@ -591,6 +676,18 @@ function windupDuration(enemy) {
 }
 
 function volleyOffsets(enemy) {
+  const offsets = baseVolleyOffsets(enemy);
+  if (!enemy.modules || enemy.variant.hangarsOnly) return offsets;
+  return offsets.filter(offset => !offset || enemy.modules[offset < 0 ? 0 : 1].hp > 0);
+}
+
+function baseVolleyOffsets(enemy) {
+  if (enemy.critical) {
+    if (enemy.variant.laser) return [-0.64, -0.32, 0, 0.32, 0.64];
+    if (enemy.variant.turret) return [-0.92, -0.69, -0.46, -0.23, 0, 0.23, 0.46, 0.69, 0.92];
+    if (enemy.variant.flagship) return [-1.4, -1.05, -0.7, -0.35, 0, 0.35, 0.7, 1.05, 1.4];
+    return [-0.78, -0.52, ...bossVolley, 0.52, 0.78];
+  }
   if (enemy.variant?.rays) return enemy.variant.rays;
   if (enemy.variant?.turret) return enemy.enraged ? [-0.69, -0.46, -0.23, 0, 0.23, 0.46, 0.69]
     : [-0.46, -0.23, 0, 0.23, 0.46];
@@ -601,7 +698,7 @@ function volleyOffsets(enemy) {
 function fireEnemyVolley(enemy) {
   for (const offset of volleyOffsets(enemy)) {
     const angle = enemy.angle + offset;
-    enemyShots.push(Object.assign(enemyShotPool.acquire(), {
+    state.run.enemyShots.push(Object.assign(enemyShotPool.acquire(), {
       x: enemy.x, y: enemy.y, radius: 5,
       vx: Math.cos(angle) * 515, vy: Math.sin(angle) * 515
     }));
@@ -621,7 +718,8 @@ function armMine(enemy, dt) {
   enemy.cooldown -= dt;
   if (enemy.cooldown > 0 || enemy.x < arenaBounds.left + 30 || enemy.x > arenaBounds.right - 30 ||
       enemy.y < 30 || enemy.y > height - 30) return;
-  mines.push({ x: enemy.x, y: enemy.y, time: mineFuse });
+  state.run.mines.push({ x: enemy.x, y: enemy.y, time: mineFuse });
   enemy.cooldown = 2.65;
 }
 
+export { enemyStatuses, applyStatus, updateStatuses, damageEnemy, moduleBearing, summonBossDrones, bossVariants, usesLaser, barrierShieldDown, barrierHeat, makeEnemyRegistry, spawnEnemy, enterDrone, enemyTerrainSpeed, overlaps, spawnBoss, moveDrone, invalidateCoverNavigation, findCoverWaypoint, windupDuration, volleyOffsets, attackRay };

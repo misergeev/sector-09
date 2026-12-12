@@ -1,0 +1,20 @@
+const assert = require('node:assert/strict');
+const run = require('./harness.cjs')();
+run(`
+  startRound();
+  skipArrival();
+  interrupt.showModal = () => { interrupt.open = true; };
+  interrupt.close = () => { interrupt.open = false; };
+  startDash();
+  stepPlayer(0.04);
+  const remainingDash = state.player.dashTime;
+  const remainingCooldown = state.player.dashCooldown;
+  showInterrupt();
+  dismissInterrupt();
+`);
+assert.ok(run('remainingDash > 0'));
+assert.equal(run('state.player.dashTime'), run('remainingDash'));
+assert.equal(run('state.player.dashCooldown'), run('remainingCooldown'));
+run('stepPlayer(remainingDash)');
+assert.equal(run('state.player.dashTime'), 0);
+console.log('Dash resume OK');
