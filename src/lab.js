@@ -1,29 +1,28 @@
-import { state } from './state.js';
-import { weapons, resetPlayerBeam, leaveFirePatch, chainLightning } from './weapons.js';
+import { weapons, resetPlayerBeam, leaveFirePatch } from './weapons.js';
 import { upgrades, rareUpgrades, upgradeStats } from './upgrades.js';
-import { bossVariants, spawnBoss, enterDrone, applyStatus } from './enemies.js';
-import { motherShip } from './campaign.js';
-import { ships } from './progression.js';
+import { state } from './state.js';
+import { ships } from './content/hangar.js';
+import { labField, labDialog } from './ui/lab-elements.js';
 import { arenaLayouts } from './registry.js';
+import { labBosses, spawnLabTargets } from './systems/lab.js';
 import { canvas, weaponName, weaponStatus, height } from './dom.js';
-import { playFromMenu, startLevel, showWelcome } from './rounds.js';
-import { stopInput, startDash, useEmp, showFlightInterface } from './controls.js';
+import { effectsActive } from './systems/feedback.js';
+import { stopInput, showFlightInterface } from './core/flight.js';
+import { sector } from './maps.js';
+import { startLevel } from './systems/start-level.js';
+import { showScores } from './ui/hud.js';
+import { startDash, useEmp } from './systems/actions.js';
+import { takeHit } from './systems/hits.js';
 import { mineFuse, mint } from './config.js';
-import { effectsActive } from './effects.js';
-import { sector, clearPoint } from './maps.js';
-import { showScores } from './ui.js';
-import { takeHit, defeatWithChain, clearDefeatedEnemies } from './combat.js';
+import { defeatWithChain, chainLightning, clearDefeatedEnemies } from './systems/defeat.js';
+import { applyStatus } from './enemies.js';
+import { showWelcome } from './ui/menu-view.js';
 
-const labField = id => document.querySelector('#lab-' + id);
-const labDialog = document.querySelector('#lab');
-const labBar = labField('bar');
 let labWeapons;
 let labMods;
-let labBosses;
 function prepareLab() {
   labWeapons = Object.keys(weapons);
   labMods = [...upgrades, ...rareUpgrades];
-  labBosses = [...bossVariants, motherShip];
 }
 const labDrones = {
   standard: 'Дрон', scout: 'Разведчик', interceptor: 'Перехватчик', armored: 'Броневик', flanker: 'Фланкер',
@@ -44,7 +43,7 @@ function labDefaults() {
   return { ship, weapon: ships[ship].weapon, map: 'empty', target: 'static', effect: 'shot', speed: 1, mods: [] };
 }
 
-function bindLab() {
+function bindLab(playFromMenu) {
   function option(field, value, label) {
     const node = document.createElement('option');
     node.value = value;
@@ -164,42 +163,6 @@ function startLab() {
   repeatLab();
 }
 
-function spawnLabTargets() {
-  const id = state.run.labConfig.target;
-  if (id === 'none') return;
-  if (id.startsWith('boss')) return spawnBoss(labBosses[Number(id.slice(4))]);
-  if (id !== 'static') {
-    for (let i = 0; i < 4; i++) enterDrone(id, i, .3 + .1 * i, i % 2 ? 1 : -1);
-    return;
-  }
-  const center = state.run.activeSector.spawnPoints.player;
-  for (let i = 0; i < 5 && state.run.enemies.length < 5; i++) {
-    if (state.run.enemies.some(e => e.labSlot === i)) continue;
-    for (let j = 0; j < 32; j++) {
-      const a = (i - 2) * .32 - Math.PI / 2 + j * .51;
-      const x = center.x + Math.cos(a) * 186, y = center.y + Math.sin(a) * 186;
-      if (y < 30 || y > height - 30 || !clearPoint({ x, y }, state.run.cover, 24) ||
-          state.run.enemies.some(e => Math.hypot(e.x - x, e.y - y) < 48) || Math.hypot(state.player.x - x, state.player.y - y) < 55) continue;
-      const target = enterDrone('armored', 0, .5, 1);
-      state.run.portals.pop();
-      Object.assign(target, { x, y, angle: a + Math.PI, entryTimer: 0, stationary: true, labSlot: i });
-      break;
-    }
-  }
-}
-
-function stepLab(dt) {
-  if (state.run.enemies.length >= (state.run.labConfig.target === 'static' ? 5 : 1)) state.run.nextSpawn = .75;
-  else if (state.run.labConfig.target !== 'none' && (state.run.nextSpawn -= dt) <= 0) {
-    spawnLabTargets();
-    state.run.nextSpawn = .75;
-  }
-  if (state.run.labBurst > 0) {
-    state.run.labBurst = Math.max(0, state.run.labBurst - dt);
-    if (state.run.enemies.length) state.player.angle = Math.atan2(state.run.enemies[0].y - state.player.y, state.run.enemies[0].x - state.player.x);
-  }
-}
-
 function repeatLab() {
   canvas.focus({ preventScroll: true });
   const effect = state.run.labConfig.effect;
@@ -242,4 +205,4 @@ function leaveLab() {
   showWelcome();
 }
 
-export { prepareLab, labDialog, labBar, bindLab, openLab, labKey, startLab, stepLab, leaveLab };
+export { prepareLab, bindLab, openLab, labKey, startLab, leaveLab };

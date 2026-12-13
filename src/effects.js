@@ -1,23 +1,12 @@
 import { state } from './state.js';
-import { weapons, firePatchLifetime, particlePool } from './weapons.js';
-import { ctx, reducedMotion, canvas, height, arenaBounds, welcome } from './dom.js';
-import { arenaLayouts } from './registry.js';
-import { coral } from './config.js';
-import { gameArt } from './art.js';
-import { drawSpaceScene } from './space-sectors.js';
+import { ctx, canvas, height } from './dom.js';
+import { drawGlow, glowSprite, exhaustSprite } from './rendering/sprites.js';
+import { firePatchLifetime, weapons } from './weapons.js';
 import { exhaustColor } from './player-ships.js';
-import { ships } from './progression.js';
+import { ships } from './content/hangar.js';
+import { effectsActive } from './systems/feedback.js';
 
-const glowSprites = new Map();
 const spaceBackdrops = new Map();
-
-function shotFlash(x, y, angle, weapon, kind) {
-  if (!effectsActive()) return;
-  if (state.run.shotFlashes.length >= 48) state.run.shotFlashes.shift();
-  const duration = kind === 'muzzle' ? 0.075 : 0.13;
-  state.run.shotFlashes.push({ x, y, angle, color: kind === 'shield' ? '#95eaff' : weapon.color,
-    kind, life: duration, duration, size: weapon === weapons.rail ? 26 : weapon === weapons.shotgun ? 19 : 15 });
-}
 
 function drawShotFlashes() {
   for (const f of state.run.shotFlashes) {
@@ -53,90 +42,6 @@ function drawShotFlashes() {
     ctx.restore();
   }
 }
-const maxParticles = 320;
-const shakeDuration = 0.14;
-
-function shakeScreen(strength) {
-  if (!effectsActive()) return;
-  state.run.shakeStrength = Math.max(state.run.shakeTime > 0 ? state.run.shakeStrength * state.run.shakeTime / shakeDuration : 0, strength);
-  state.run.shakeTime = shakeDuration;
-}
-const starLayers = [
-  { count: 145, seed: 1, color: '#91a4be', opacity: 0.3, size: 1.4, speed: 9, parallax: 0.10 },
-  { count: 60, seed: 304, color: '#d3e2f5', opacity: 0.52, size: 2.2, speed: 25, parallax: 0.22 }
-].map(({ count, seed, size, ...layer }) => ({
-  ...layer,
-  stars: Array.from({ length: count }, (_, index) => {
-    const i = index + seed;
-    return {
-      x: (i * 197 + i * i * 31) % 997 / 997,
-      y: (i * 139 + i * i * 17) % 991 / 991,
-      size: size * (0.55 + (i % 7) * 0.075)
-    };
-  })
-}));
-
-function effectsActive() {
-  return state.settings.effects && !reducedMotion?.matches;
-}
-
-function glowSprite(color) {
-  if (!glowSprites.has(color)) {
-    const sprite = document.createElement('canvas');
-    sprite.width = sprite.height = 64;
-    const paint = sprite.getContext('2d');
-    const gradient = paint.createRadialGradient(32, 32, 0, 32, 32, 32);
-    gradient.addColorStop(0, color);
-    gradient.addColorStop(1, 'transparent');
-    paint.fillStyle = gradient;
-    paint.fillRect(0, 0, 64, 64);
-    glowSprites.set(color, sprite);
-  }
-  return glowSprites.get(color);
-}
-
-function drawGlow(x, y, radius, color, opacity) {
-  ctx.globalAlpha = opacity;
-  ctx.drawImage(glowSprite(color), x - radius, y - radius, radius * 2, radius * 2);
-}
-
-function createSpaceBackdrop(theme, sectorIndex) {
-  const { width } = canvas;
-  const marginX = Math.ceil(width * 0.06);
-  const marginY = Math.ceil(height * 0.06);
-  const image = document.createElement('canvas');
-  image.width = width + marginX * 2;
-  image.height = height + marginY * 2;
-  const paint = image.getContext('2d');
-  paint.fillStyle = '#060910';
-  paint.fillRect(0, 0, image.width, image.height);
-  if (gameArt.space) {
-    const { naturalWidth, naturalHeight } = gameArt.space;
-    const scale = Math.max(image.width / naturalWidth, image.height / naturalHeight);
-    const imageWidth = naturalWidth * scale;
-    const imageHeight = naturalHeight * scale;
-    paint.drawImage(gameArt.space, (image.width - imageWidth) / 2, (image.height - imageHeight) / 2,
-      imageWidth, imageHeight);
-  }
-  paint.globalAlpha = 0.34;
-  paint.fillStyle = theme.floor[0];
-  paint.fillRect(0, 0, image.width, image.height);
-  const clouds = document.createElement('canvas');
-  clouds.width = Math.ceil(image.width / 2);
-  clouds.height = Math.ceil(image.height / 2);
-  const fog = clouds.getContext('2d');
-  for (const [index, [px, py, size, color]] of theme.clouds.entries()) {
-    const x = (px + 0.1 * Math.sin(sectorIndex * 1.6 + index * 2)) * clouds.width;
-    const y = (py + 0.12 * Math.cos(sectorIndex * 1.3 + index * 1.5)) * clouds.height;
-    const radius = Math.max(clouds.width * 0.6, clouds.height) * size;
-    const gradient = fog.createRadialGradient(x, y, 0, x, y, radius);
-    gradient.addColorStop(0, color);
-    gradient.addColorStop(1, 'transparent');
-    fog.fillStyle = gradient;
-    fog.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-  }
-  return { image, clouds, marginX, marginY };
-}
 
 function drawArenaFrame(accent) {
   const { width } = canvas;
@@ -156,46 +61,6 @@ function drawArenaFrame(accent) {
   }
   ctx.stroke();
   ctx.restore();
-}
-
-function drawSpaceBackdrop(theme, animate, flightX, flightY) {
-  if (!spaceBackdrops.has(state.run.activeSector)) {
-    if (spaceBackdrops.size >= 3) spaceBackdrops.delete(spaceBackdrops.keys().next().value);
-    spaceBackdrops.set(state.run.activeSector, createSpaceBackdrop(theme, arenaLayouts.indexOf(state.run.activeSector)));
-  }
-  const { image, clouds, marginX, marginY } = spaceBackdrops.get(state.run.activeSector);
-  // Keep the entire canvas covered at every point in the drift.
-  const driftX = animate ? marginX * (0.46 * Math.sin(state.run.runClock * 0.18) - 0.44 * flightX) : 0;
-  const driftY = animate ? marginY * (0.42 * Math.sin(state.run.runClock * 0.13) - 0.44 * flightY) : 0;
-  ctx.drawImage(image, driftX * 0.42 - marginX, driftY * 0.42 - marginY);
-  ctx.drawImage(clouds, driftX - marginX, driftY - marginY, image.width, image.height);
-}
-
-function drawSpaceStars(time, flightX, flightY) {
-  const { width } = canvas;
-  ctx.save();
-  for (const { stars, speed, parallax, opacity, color } of starLayers) {
-    const offsetX = (-time * speed - flightX * parallax) % width;
-    const offsetY = (time * speed * 0.23 - flightY * parallax) % height;
-    ctx.fillStyle = color;
-    ctx.globalAlpha = opacity;
-    ctx.beginPath();
-    for (const { x, y, size } of stars) {
-      ctx.rect((x * width + offsetX + width) % width, (y * height + offsetY + height) % height, size, size);
-    }
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-function drawFloor(theme, animate) {
-  const flightX = state.player.x - (arenaBounds.left + canvas.width / 2);
-  const flightY = state.player.y - height / 2;
-  drawSpaceBackdrop(theme, animate, flightX * 2 / canvas.width, flightY * 2 / height);
-  if (animate) drawSpaceStars(state.run.runClock, flightX, flightY);
-  else drawSpaceStars(0, 0, 0);
-  if (state.run.activeSector.space && welcome.hidden) drawSpaceScene(state.run.activeSector.space, animate, flightX, flightY);
-  drawArenaFrame(theme.accent);
 }
 
 // Local +X is the direction of travel. Both ends taper into the glow.
@@ -293,29 +158,6 @@ function drawFlightTrail() {
   ctx.restore();
 }
 
-function spawnParticles(x, y, color, count, angle, smoke = false, explosion = false) {
-  if (!effectsActive()) return;
-  for (let i = 0; i < count && state.run.particles.length < maxParticles; i++) {
-    const heading = angle === undefined ? Math.random() * Math.PI * 2 : angle + (Math.random() - 0.5) * 2.4;
-    const debris = explosion && i % 4 === 1;
-    const speed = smoke ? 28 + Math.random() * 50 : debris ? 80 + Math.random() * 100 : 95 + Math.random() * 240;
-    const life = smoke ? 0.5 + Math.random() * 0.4 : debris ? 0.62 : 0.15 + Math.random() * 0.29;
-    state.run.particles.push(Object.assign(particlePool.acquire(), {
-      x, y, vx: Math.cos(heading) * speed, vy: Math.sin(heading) * speed, life, duration: life,
-      size: smoke ? 13 + Math.random() * 22 : 2 + Math.random() * 5,
-      color: smoke ? '#8b9098' : i % 4 === 0 ? '#fff2dd' : color,
-      angle: heading, spin: (Math.random() - 0.5) * 14, smoke, debris
-    }));
-  }
-}
-
-function hitEffect(enemy, amount, x, y, angle) {
-  spawnParticles(x, y, enemy.color ?? coral, amount ? 4 : 7, angle === undefined ? undefined : angle + Math.PI);
-  if (state.settings.damageNumbers && amount > 0 && state.run.damageLabels.length < 72) {
-    state.run.damageLabels.push({ x, y: y - 10, value: amount, color: enemy.color ?? '#fff2dd', life: 0.6 });
-  }
-}
-
 function recordBulletTrail(bullet, dt) {
   if (!effectsActive()) return;
   bullet.trailTimer -= dt;
@@ -398,34 +240,6 @@ function drawRailAfterglow() {
     ctx.stroke();
   }
   ctx.restore();
-}
-
-const exhaustSprites = new Map();
-function exhaustSprite(color) {
-  if (exhaustSprites.has(color)) return exhaustSprites.get(color);
-  const sprite = document.createElement('canvas');
-  sprite.width = 96;
-  sprite.height = 40;
-  const paint = sprite.getContext('2d');
-  const plume = paint.createLinearGradient(0, 0, 96, 0);
-  plume.addColorStop(0, 'transparent');
-  plume.addColorStop(0.65, color);
-  plume.addColorStop(1, '#ffffff');
-  paint.fillStyle = plume;
-  paint.beginPath();
-  paint.moveTo(0, 20);
-  paint.quadraticCurveTo(64, 15, 96, 4);
-  paint.lineTo(96, 36);
-  paint.quadraticCurveTo(64, 25, 0, 20);
-  paint.fill();
-  paint.fillStyle = '#ffffffdf';
-  paint.beginPath();
-  paint.moveTo(40, 20);
-  paint.lineTo(96, 12);
-  paint.lineTo(96, 28);
-  paint.fill();
-  exhaustSprites.set(color, sprite);
-  return sprite;
 }
 
 function drawEngine(x, y, length, width, color, phase) {
@@ -526,4 +340,4 @@ function drawDamageTint() {
   }
 }
 
-export { spaceBackdrops, shotFlash, drawShotFlashes, maxParticles, shakeDuration, shakeScreen, effectsActive, glowSprite, drawGlow, drawArenaFrame, drawFloor, drawFirePatches, drawFlightTrail, spawnParticles, hitEffect, recordBulletTrail, drawBulletTrails, addRailAfterglow, drawRailAfterglow, exhaustSprite, drawEngine, drawExplosion, drawParticles, drawDamageTint };
+export { spaceBackdrops, drawShotFlashes, drawArenaFrame, drawFirePatches, drawFlightTrail, recordBulletTrail, drawBulletTrails, addRailAfterglow, drawRailAfterglow, drawEngine, drawExplosion, drawParticles, drawDamageTint };

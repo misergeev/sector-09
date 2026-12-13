@@ -1,26 +1,7 @@
+import { paintColors } from './content/styles.js';
 import { state } from './state.js';
 import { gameArt, shipCellSize } from './art.js';
-import { glowSprite, exhaustSprite } from './effects.js';
-import { drawPlayerModel } from './render.js';
-import { drawMountedWeapon } from './ship-weapons.js';
-
-const styleParts = { paint: 'Корпус', engine: 'Двигатели', lights: 'Подсветка', decal: 'Эмблема' };
-const paintColors = {
-  stock: ['Заводской цвет', null], ice: ['Ледяной', '#74dfff'], mint: ['Мята', '#4bffb5'],
-  gold: ['Янтарь', '#ffb338'], red: ['Коралл', '#ff5562'], violet: ['Аметист', '#b28aff'],
-  pearl: ['Жемчуг', '#edf6ff']
-};
-const decals = { stock: 'Нет', stripes: 'Полосы', star: 'Звезда', code: '09' };
-
-function readShipStyle(raw) {
-  const result = {};
-  for (const part of Object.keys(styleParts)) {
-    const value = raw?.[part];
-    result[part] = typeof value === 'string' && Object.hasOwn(part === 'decal' ? decals : paintColors, value)
-      ? value : 'stock';
-  }
-  return result;
-}
+import { glowSprite } from './rendering/sprites.js';
 
 function exhaustColor(ship, boost = false) {
   const color = paintColors[state.hangar.styles[ship.hull].engine][1];
@@ -351,20 +332,4 @@ function drawDriveEffect(paint, ship, x, y, length, color, time) {
   paint.restore();
 }
 
-function drawInspectionShip(paint, ship, weapon, length) {
-  const engines = enginePorts(ship);
-  const color = exhaustColor(ship);
-  for (let [x, y] of engines) {
-    if (!gameArt.fleet && ship.hull === 'scout') {
-      x = -24;
-      y = Math.sign(y) * 5.5;
-    }
-    paint.drawImage(glowSprite(color), x - length, y - 7, length + 8, 14);
-    paint.drawImage(exhaustSprite(color), x - length, y - 3.5, length + 3, 7);
-    drawDriveEffect(paint, ship, x, y, length, color, 0.08);
-  }
-  drawPlayerModel(paint, true, null, ship);
-  drawMountedWeapon(paint, weapon);
-}
-
-export { styleParts, paintColors, decals, readShipStyle, exhaustColor, paintedShips, paintedHull, hullDesigns, enginePorts, shipArtwork, drawDriveEffect, drawInspectionShip };
+export { exhaustColor, paintedShips, paintedHull, hullDesigns, enginePorts, shipArtwork, drawDriveEffect };

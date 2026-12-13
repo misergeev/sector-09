@@ -1,5 +1,6 @@
+import { ships, rareModules, equippedSet } from './content/hangar.js';
 import { state } from './state.js';
-import { ships, rareModules, equippedSet, writeSave } from './progression.js';
+import { writeSave } from './services/saves.js';
 
 const shipRankCosts = [8, 16, 28];
 const shipTrees = {

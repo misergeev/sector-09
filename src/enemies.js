@@ -1,18 +1,22 @@
-import { state } from './state.js';
-import { coverIntersection, takeHit } from './combat.js';
+import { coverIntersection } from './systems/cover.js';
 import { recordHullHit } from './hull-effects.js';
-import { hitEffect, spawnParticles } from './effects.js';
+import { state } from './state.js';
+import { hitEffect, spawnParticles } from './systems/feedback.js';
 import { playSound } from './audio.js';
 import { waveTypeDisplay, width, height, arenaBounds, ctx } from './dom.js';
-import { droneTypes } from './registry.js';
-import { coral, attackColor, laserColor, bossColor, bossVolley, oppositeEdges, bossVulnerability, bossShieldSpeed, bossOpening, laserWidth, laserWindup, shooterWindup, mineFuse } from './config.js';
-import { lateWaveStart } from './rules.js';
 import { transmit } from './radio.js';
-import { drawBossShield } from './render.js';
-import { clampArenaX, clearPoint } from './maps.js';
-import { shuffled } from './progression.js';
-import { flightInfo, motherShip } from './campaign.js';
-import { enemyShotPool } from './weapons.js';
+import { droneTypes } from './registry.js';
+import { takeHit } from './systems/hits.js';
+import { coral, attackColor, laserColor, bossColor, bossVolley, oppositeEdges, bossVulnerability, bossShieldSpeed, bossOpening, laserWidth, laserWindup, shooterWindup, mineFuse } from './config.js';
+import { drawBossShield } from './rendering/indicators.js';
+import { lateWaveStart } from './rules.js';
+import { clampArenaX, clearPoint } from './content/sectors.js';
+import { shuffled } from './core/random.js';
+import { flightInfo } from './content/flights.js';
+import { enemyShotPool } from './core/pools.js';
+
+const motherShip = { name: 'Корабль-матка', trim: '#ff609e', shield: 'rotating', speed: 73,
+  module: 'Боевые отсеки', reinforcements: ['barrier', 'laser'], afterUpdate: summonBossDrones, flagship: true };
 
 const enemyStatuses = {
   burn: { damage: 1, interval: 0.55, color: '#ff9e65' },
@@ -722,4 +726,4 @@ function armMine(enemy, dt) {
   enemy.cooldown = 2.65;
 }
 
-export { enemyStatuses, applyStatus, updateStatuses, damageEnemy, moduleBearing, summonBossDrones, bossVariants, usesLaser, barrierShieldDown, barrierHeat, makeEnemyRegistry, spawnEnemy, enterDrone, enemyTerrainSpeed, overlaps, spawnBoss, moveDrone, invalidateCoverNavigation, findCoverWaypoint, windupDuration, volleyOffsets, attackRay };
+export { motherShip, enemyStatuses, applyStatus, updateStatuses, damageEnemy, moduleBearing, summonBossDrones, bossVariants, usesLaser, barrierShieldDown, barrierHeat, makeEnemyRegistry, spawnEnemy, enterDrone, enemyTerrainSpeed, overlaps, spawnBoss, moveDrone, invalidateCoverNavigation, findCoverWaypoint, windupDuration, volleyOffsets, attackRay };

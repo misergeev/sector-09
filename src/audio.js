@@ -1,6 +1,6 @@
 import { state } from './state.js';
 import { arenaBounds } from './dom.js';
-import { flightInfo } from './campaign.js';
+import { flightInfo } from './content/flights.js';
 
 const soundTimes = new Map();
 const battleNotes = [0, 7, 3, 10, 0, 7, 5, 3];

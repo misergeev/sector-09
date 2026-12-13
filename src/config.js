@@ -21,7 +21,6 @@ const bossOpening = Math.PI / 3;
 const bossShieldSpeed = 1.75;
 const bossVulnerability = 0.8;
 const bossVolley = [-0.26, 0, 0.26];
-const maxShield = 12;
 const openingWave = {
   label: 'Первая волна',
   roster: ['standard', 'scout', 'standard', 'scout']
@@ -59,4 +58,4 @@ const wavePatterns = [
 ];
 const oppositeEdges = [1, 0, 3, 2];
 
-export { attackColor, bossColor, bossOpening, bossShieldSpeed, bossVolley, bossVulnerability, capturePoint, coral, dashDuration, dashSpeed, laserColor, laserWidth, laserWindup, maxShield, mineFuse, mineRadius, mint, openingWave, oppositeEdges, shockwaveDuration, shooterWindup, stickDeadZone, stickRadius, wallThickness, wavePatterns };
+export { attackColor, bossColor, bossOpening, bossShieldSpeed, bossVolley, bossVulnerability, capturePoint, coral, dashDuration, dashSpeed, laserColor, laserWidth, laserWindup, mineFuse, mineRadius, mint, openingWave, oppositeEdges, shockwaveDuration, shooterWindup, stickDeadZone, stickRadius, wallThickness, wavePatterns };

@@ -1,7 +1,6 @@
-import { belowLimit } from './rules.js';
-import { state } from './state.js';
-import { weapons } from './weapons.js';
-import { maxShield, dashSpeed, dashDuration } from './config.js';
+import { weapons, fireInterval } from './weapons.js';
+import { maxShield } from './rules.js';
+import { dashSpeed, dashDuration } from './config.js';
 
 function defineUpgrade(name, description, stat, apply, limit = Infinity) {
   return { name, description, stat, apply, limit };
@@ -97,7 +96,6 @@ const upgradeDelta = new Intl.NumberFormat('ru-RU', {
   style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 1
 });
 const fanShots = (b) => weapons[b.weapon].fanSize(b);
-const fireInterval = (b) => Math.max(weapons[b.weapon].minInterval ?? 0, b.cooldown * weapons[b.weapon].cooldown);
 const bulletDamage = (b) => weapons[b.weapon].damage(b);
 const upgradeStats = {
   cooldown: ['Интервал выстрела или импульса луча', (b) => fireInterval(b) * 1000, 'мс'],
@@ -148,6 +146,4 @@ function improvesBuild(upgrade, current) {
   return readStat(current) !== readStat(next);
 }
 
-
-
-export { prepareRewards, weaponRewards, upgrades, starterUpgrades, bossMechanics, rareUpgrades, defensiveStats, upgradeNumber, upgradeDelta, fireInterval, upgradeStats, improvesBuild, belowLimit };
+export { prepareRewards, weaponRewards, upgrades, starterUpgrades, bossMechanics, rareUpgrades, defensiveStats, upgradeNumber, upgradeDelta, upgradeStats, improvesBuild };

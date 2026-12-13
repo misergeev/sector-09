@@ -131,4 +131,5 @@ function createState({ width, height, firstSector, openingWave, settings, hangar
 }
 
 const state = {};
+
 export { state, createState };

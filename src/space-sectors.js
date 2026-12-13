@@ -1,43 +1,10 @@
-import { state } from './state.js';
-import { sector, arenaRect, hazardCircle } from './maps.js';
 import { spaceNoise } from './art.js';
-import { deckPath } from './arena-art.js';
-import { seededRandom } from './progression.js';
+import { deckPath } from './rendering/paths.js';
+import { seededRandom } from './core/random.js';
+import { state } from './state.js';
 import { canvas, ctx, height } from './dom.js';
 import { drawDeckArc } from './deck-motion.js';
-import { drawGlow } from './effects.js';
-
-function spaceSectors() {
-  function spaceMap(label, kind, palette, color, x, y, walls, hazards = []) {
-    const space = { kind, light: { x, y, color, radius: 800, power: 0.62, spill: 0.065 } };
-    const map = sector(label, palette, 405, walls, { space, hazards });
-    map.theme = { ...map.theme, accent: color };
-    if (hazards.length) Object.assign(map, { difficulty: 'Повышенная', reward: 1 });
-    return map;
-  }
-  return [
-    spaceMap('Орбита планеты', 'orbit', 'lab', '#77dcff', 280, 620, [
-      arenaRect(430, 180, 26, 192), arenaRect(984, 438, 26, 192),
-      arenaRect(670, 157, 212, 24), arenaRect(558, 629, 212, 24)
-    ]),
-    spaceMap('Астероидный пояс', 'belt', 'foundry', '#ffcc91', 1100, 195, [
-      arenaRect(300, 240, 150, 36), arenaRect(600, 562, 164, 34),
-      arenaRect(882, 170, 35, 155), arenaRect(1060, 483, 148, 38)
-    ], [hazardCircle('meteor', 458, 480, 78), hazardCircle('meteor', 1050, 315, 68)]),
-    spaceMap('Ионная туманность', 'ion', 'nebula', '#d2a3ff', 970, 260, [
-      arenaRect(388, 295, 26, 215), arenaRect(1026, 295, 26, 215)
-    ], [hazardCircle('electric', 720, 207, 82), hazardCircle('electric', 720, 603, 82)]),
-    spaceMap('Корона звезды', 'sun', 'foundry', '#ffad62', 1100, 772, [
-      arenaRect(205, 378, 238, 24), arenaRect(997, 378, 238, 24),
-      arenaRect(698, 133, 44, 104), arenaRect(698, 573, 44, 104)
-    ], [hazardCircle('meteor', 552, 405, 66), hazardCircle('meteor', 888, 405, 66)]),
-    spaceMap('Кладбище кораблей', 'wreck', 'lab', '#93e9ce', 350, 260, [
-      arenaRect(274, 154, 34, 266), arenaRect(312, 154, 163, 30),
-      arenaRect(1132, 390, 34, 266), arenaRect(965, 626, 163, 30),
-      arenaRect(521, 505, 142, 25), arenaRect(777, 280, 142, 25)
-    ])
-  ];
-}
+import { drawGlow } from './rendering/sprites.js';
 
 function spaceLayer(w, h) {
   const layer = document.createElement('canvas');
@@ -241,4 +208,4 @@ function drawSpaceScene(space, animate, flightX, flightY) {
   ctx.restore();
 }
 
-export { spaceSectors, drawSpaceScene };
+export { drawSpaceScene };

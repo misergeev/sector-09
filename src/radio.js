@@ -1,8 +1,8 @@
 import { state } from './state.js';
 import { playSound } from './audio.js';
-import { flightInfo } from './campaign.js';
+import { flightInfo } from './content/flights.js';
 import { portraitView, arenaBounds, ctx } from './dom.js';
-import { effectsActive } from './effects.js';
+import { effectsActive } from './systems/feedback.js';
 
 // Each sortie has a dispatch. Boss contacts and pilot replies follow the 25 missions.
 const transmissions = [

@@ -1,24 +1,12 @@
-import { state } from './state.js';
 import { gameArt } from './art.js';
+import { deckPath } from './rendering/paths.js';
 import { paintSectorLandmark, drawCoverReflection, sectorLights } from './sector-architecture.js';
 import { canvas, height, portraitView, stationDeck, stationPaint, ctx } from './dom.js';
-import { sectorThemes } from './maps.js';
-import { glowSprite } from './effects.js';
+import { state } from './state.js';
+import { sectorThemes } from './content/sectors.js';
+import { glowSprite } from './rendering/sprites.js';
 
 const coverSprites = new WeakMap();
-
-function deckPath(paint, x, y, w, h, cut) {
-  paint.beginPath();
-  paint.moveTo(x + cut, y);
-  paint.lineTo(x + w - cut, y);
-  paint.lineTo(x + w, y + cut);
-  paint.lineTo(x + w, y + h - cut);
-  paint.lineTo(x + w - cut, y + h);
-  paint.lineTo(x + cut, y + h);
-  paint.lineTo(x, y + h - cut);
-  paint.lineTo(x, y + cut);
-  paint.closePath();
-}
 
 function paintStationDeck(paint, theme, w, h) {
   paint.fillStyle = theme.floor[0];
@@ -443,4 +431,4 @@ function drawShipShadow(ship, size) {
   ctx.restore();
 }
 
-export { deckPath, resizeStationDeck, drawStationDeck, drawCover, drawCoverEdges, drawShipShadow };
+export { resizeStationDeck, drawStationDeck, drawCover, drawCoverEdges, drawShipShadow };

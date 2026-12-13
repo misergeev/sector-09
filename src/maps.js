@@ -1,38 +1,49 @@
-import { state } from './state.js';
-import { height, arenaBounds, width, ctx } from './dom.js';
+import { arenaRect, hazardCircle, sectorThemes, baseSpawnPoints, clearPoint } from './content/sectors.js';
+import { shuffled } from './core/random.js';
 import { arenaLayouts, droneTypes } from './registry.js';
+import { width, height, ctx } from './dom.js';
 import { capturePoint, laserWidth } from './config.js';
-import { shuffled } from './progression.js';
+import { state } from './state.js';
 import { invalidateCoverNavigation, attackRay, damageEnemy } from './enemies.js';
-import { takeHit, coverIntersection, projectileIntersection } from './combat.js';
-import { spawnParticles, shakeScreen, effectsActive } from './effects.js';
+import { takeHit } from './systems/hits.js';
+import { coverIntersection } from './systems/cover.js';
+import { projectileIntersection } from './systems/collisions.js';
+import { spawnParticles, shakeScreen, effectsActive } from './systems/feedback.js';
 import { playSound } from './audio.js';
-import { drawAttackLane } from './render.js';
-import { spaceSectors } from './space-sectors.js';
+import { drawAttackLane } from './rendering/indicators.js';
 
-const sectorThemes = {
-  lab: { deck: ['#223c47f2', '#14222cf1', '#101c27f5'], deckLight: '#70d4cf50', clouds: [[0.24, 0.28, 0.44, '#39728c88'], [0.65, 0.58, 0.36, '#247f7655'], [0.80, 0.20, 0.26, '#599ea146']], accent: '#a7f0d7', floor: ['#111e33', '#05080f'], wall: ['#577785', '#243945'] },
-  foundry: { deck: ['#3b2e2cec', '#211e25f3', '#302326f6'], deckLight: '#ed874d6b', clouds: [[0.13, 0.72, 0.34, '#ab49396e'], [0.72, 0.52, 0.43, '#aa613d65'], [0.91, 0.38, 0.24, '#bc764552']], accent: '#ffc278', floor: ['#211622', '#09070e'], wall: ['#8d6e53', '#382a26'] },
-  nebula: { deck: ['#302e49e9', '#1d2132ef', '#231d34f3'], deckLight: '#ad93fb53', clouds: [[0.19, 0.21, 0.43, '#56429486'], [0.55, 0.43, 0.34, '#8e4ba775'], [0.84, 0.71, 0.45, '#36568481']], accent: '#c4b4ff', floor: ['#201637', '#080611'], wall: ['#776796', '#302544'] }
-};
-
-const baseSpawnPoints = [
-  (lane, outside) => ({ x: spawnLaneX(lane), y: -outside }),
-  (lane, outside) => ({ x: spawnLaneX(lane), y: height + outside }),
-  (lane, outside) => ({ x: arenaBounds.left - outside, y: 30 + lane * (height - 60) }),
-  (lane, outside) => ({ x: arenaBounds.right + outside, y: 30 + lane * (height - 60) })
-];
-const arenaRect = (x, y, width, height) => ({ x, y, width, height });
-const hazardCircle = (type, x, y, radius, extra) => ({ type, x, y, radius, ...extra });
+function spaceSectors() {
+  function spaceMap(label, kind, palette, color, x, y, walls, hazards = []) {
+    const space = { kind, light: { x, y, color, radius: 800, power: 0.62, spill: 0.065 } };
+    const map = sector(label, palette, 405, walls, { space, hazards });
+    map.theme = { ...map.theme, accent: color };
+    if (hazards.length) Object.assign(map, { difficulty: 'Повышенная', reward: 1 });
+    return map;
+  }
+  return [
+    spaceMap('Орбита планеты', 'orbit', 'lab', '#77dcff', 280, 620, [
+      arenaRect(430, 180, 26, 192), arenaRect(984, 438, 26, 192),
+      arenaRect(670, 157, 212, 24), arenaRect(558, 629, 212, 24)
+    ]),
+    spaceMap('Астероидный пояс', 'belt', 'foundry', '#ffcc91', 1100, 195, [
+      arenaRect(300, 240, 150, 36), arenaRect(600, 562, 164, 34),
+      arenaRect(882, 170, 35, 155), arenaRect(1060, 483, 148, 38)
+    ], [hazardCircle('meteor', 458, 480, 78), hazardCircle('meteor', 1050, 315, 68)]),
+    spaceMap('Ионная туманность', 'ion', 'nebula', '#d2a3ff', 970, 260, [
+      arenaRect(388, 295, 26, 215), arenaRect(1026, 295, 26, 215)
+    ], [hazardCircle('electric', 720, 207, 82), hazardCircle('electric', 720, 603, 82)]),
+    spaceMap('Корона звезды', 'sun', 'foundry', '#ffad62', 1100, 772, [
+      arenaRect(205, 378, 238, 24), arenaRect(997, 378, 238, 24),
+      arenaRect(698, 133, 44, 104), arenaRect(698, 573, 44, 104)
+    ], [hazardCircle('meteor', 552, 405, 66), hazardCircle('meteor', 888, 405, 66)]),
+    spaceMap('Кладбище кораблей', 'wreck', 'lab', '#93e9ce', 350, 260, [
+      arenaRect(274, 154, 34, 266), arenaRect(312, 154, 163, 30),
+      arenaRect(1132, 390, 34, 266), arenaRect(965, 626, 163, 30),
+      arenaRect(521, 505, 142, 25), arenaRect(777, 280, 142, 25)
+    ])
+  ];
+}
 const barrelBody = { radius: 14 };
-
-function spawnLaneX(lane) {
-  return arenaBounds.left + 30 + lane * (arenaBounds.right - arenaBounds.left - 60);
-}
-
-function clampArenaX(x, margin = 0) {
-  return Math.max(arenaBounds.left + margin, Math.min(arenaBounds.right - margin, x));
-}
 
 function sector(label, theme, spawnY, cover, extras = {}) {
   return {
@@ -83,11 +94,6 @@ function sectorChoices(history, random) {
     picks[2] = available.find(map => Boolean(map.space) !== Boolean(picks[0].space));
   }
   return picks;
-}
-
-function clearPoint(point, walls, radius) {
-  return walls.every((wall) => point.x < wall.x - radius || point.x > wall.x + wall.width + radius ||
-    point.y < wall.y - radius || point.y > wall.y + wall.height + radius);
 }
 
 function isSectorConnected(walls, spawn) {
@@ -449,4 +455,4 @@ function makeArenaLayouts(height, wallThickness) {
     ];
 }
 
-export { sectorThemes, arenaRect, hazardCircle, clampArenaX, sector, sectorRepeatWindow, sectorChoices, clearPoint, prepareSector, getSectorMotion, hitSectorObject, blastSectorObjects, barrelIntersection, explodeBarrel, drawSectorWarnings, makeArenaLayouts };
+export { spaceSectors, sector, sectorRepeatWindow, sectorChoices, prepareSector, getSectorMotion, hitSectorObject, blastSectorObjects, barrelIntersection, explodeBarrel, drawSectorWarnings, makeArenaLayouts };

@@ -1,25 +1,30 @@
-import { atNode } from './secret-missions.js';
+import { weapons, shotFlash, fireInterval, updateFirePatches, arenaContact, bounceAtArena, ricochet, leaveFirePatch } from './weapons.js';
 import { state } from './state.js';
-import { weapons, drainPool, enemyShotPool, chainLightning, updateFirePatches, arenaContact, bounceAtArena, ricochet, leaveFirePatch, releaseBullet, particlePool } from './weapons.js';
-import { shotFlash, effectsActive, shakeScreen, spawnParticles, recordBulletTrail, hitEffect, addRailAfterglow } from './effects.js';
-import { fireInterval } from './upgrades.js';
 import { playSound } from './audio.js';
-import { mineRadius, laserWidth, mint, maxShield, coral, bossColor, dashSpeed, bossShieldSpeed, capturePoint, shockwaveDuration } from './config.js';
+import { mineRadius, laserWidth, dashSpeed, mint, bossShieldSpeed, capturePoint, shockwaveDuration } from './config.js';
 import { droneTypes } from './registry.js';
-import { endRound } from './rounds.js';
-import { movementDirection } from './controls.js';
-import { height, arenaBounds } from './dom.js';
-import { lateWaveStart } from './rules.js';
-import { overlaps, moduleBearing, damageEnemy, applyStatus, spawnEnemy, updateStatuses, moveDrone, enemyTerrainSpeed, spawnBoss } from './enemies.js';
-import { showScores, showCombatStatus, finishLevel } from './ui.js';
-import { breakHull, emitHullSmoke, wreckDuration } from './hull-effects.js';
-import { unlockAchievement } from './progression.js';
-import { stopRadio, stepRadio } from './radio.js';
+import { overlaps, applyStatus, damageEnemy, spawnEnemy, updateStatuses, moveDrone, enemyTerrainSpeed, spawnBoss } from './enemies.js';
+import { coverIntersection } from './systems/cover.js';
+import { takeHit } from './systems/hits.js';
+import { stepRadio } from './radio.js';
 import { stepEncounter } from './encounters.js';
-import { stepLab } from './lab.js';
-import { getSectorMotion, clampArenaX, blastSectorObjects, barrelIntersection, explodeBarrel, clearPoint, hitSectorObject } from './maps.js';
+import { endRound } from './rounds.js';
+import { stepLab } from './systems/lab.js';
+import { effectsActive, hitEffect } from './systems/feedback.js';
+import { emitHullSmoke, wreckDuration } from './hull-effects.js';
+import { movementDirection } from './core/input.js';
+import { getSectorMotion, blastSectorObjects, barrelIntersection, explodeBarrel, hitSectorObject } from './maps.js';
+import { playerMotion } from './systems/movement.js';
+import { clampArenaX, clearPoint } from './content/sectors.js';
+import { height, arenaBounds } from './dom.js';
+import { enemyShotPool, releaseBullet, particlePool } from './core/pools.js';
+import { projectileIntersection } from './systems/collisions.js';
+import { lateWaveStart } from './rules.js';
+import { clearDefeatedEnemies, defeatWithChain } from './systems/defeat.js';
+import { recordBulletTrail, addRailAfterglow } from './effects.js';
+import { showCombatStatus } from './ui/hud.js';
 import { stepMission } from './objectives.js';
-
+import { finishLevel } from './systems/level.js';
 
 function fire() {
   const weapon = weapons[state.player.build.weapon];
@@ -33,53 +38,6 @@ function fire() {
 
 function launchBullet(angle) {
   return weapons[state.player.build.weapon].launch(state.player.build, state.player, angle);
-}
-
-function projectileIntersection(projectile, target, x, y, dx, dy) {
-  const offsetX = projectile.x - x;
-  const offsetY = projectile.y - y;
-  const radius = projectile.radius + target.radius;
-  const distance = offsetX ** 2 + offsetY ** 2 - radius ** 2;
-  if (distance <= 0) return 0;
-  const approach = offsetX * dx + offsetY * dy;
-  if (approach >= 0) return Infinity;
-  const speedSquared = dx ** 2 + dy ** 2;
-  const discriminant = approach ** 2 - speedSquared * distance;
-  if (discriminant < 0) return Infinity;
-  const time = distance / (-approach + Math.sqrt(discriminant));
-  return time <= 1 ? time : Infinity;
-}
-
-// Fraction of the segment travelled before entering the first wall.
-function coverIntersection(x, y, dx, dy, padding = 0) {
-  let first = Infinity;
-  for (const wall of state.run.cover) {
-    const left = wall.x - padding;
-    const right = wall.x + wall.width + padding;
-    const top = wall.y - padding;
-    const bottom = wall.y + wall.height + padding;
-    let enter = 0;
-    let exit = 1;
-    if (dx === 0) {
-      if (x < left || x > right) continue;
-    } else {
-      const x1 = (left - x) / dx;
-      const x2 = (right - x) / dx;
-      enter = Math.max(enter, Math.min(x1, x2));
-      exit = Math.min(exit, Math.max(x1, x2));
-    }
-    if (dy === 0) {
-      if (y < top || y > bottom) continue;
-    } else {
-      const y1 = (top - y) / dy;
-      const y2 = (bottom - y) / dy;
-      enter = Math.max(enter, Math.min(y1, y2));
-      exit = Math.min(exit, Math.max(y1, y2));
-    }
-    if (enter <= exit) first = Math.min(first, enter);
-    if (first === 0) break;
-  }
-  return first;
 }
 
 function updateHazards(dt, dashing) {
@@ -113,131 +71,6 @@ function updateHazards(dt, dashing) {
   return true;
 }
 
-function takeHit() {
-  if (state.run.mission?.id === 'evade') state.run.mission.seconds = 0;
-  if (effectsActive()) state.run.damageFlash = 0.23;
-  shakeScreen(5);
-  playSound('hit', state.player.x);
-  if (state.player.shield === 0 && state.player.revivalReady) {
-    state.player.revivalReady = false;
-    state.player.shield = state.player.stats.reviveShield;
-    state.run.combo = state.run.comboTime = 0;
-    state.player.invulnerable = Math.max(state.player.build.phase, state.player.stats.reviveTime);
-    state.run.shockwaves.push({ x: state.player.x, y: state.player.y, radius: 96, age: 0, color: '#ffac50', flash: true, essential: true });
-    showScores();
-    return true;
-  }
-  if (state.player.shield === 0 && state.run.gameMode === 'lab') {
-    state.player.shield = Math.max(1, state.player.stats.shield);
-    state.player.revivalReady = state.player.ship.hull === 'phoenix';
-    state.player.invulnerable = state.player.build.phase;
-    state.run.combo = state.run.comboTime = 0;
-    showScores();
-    return true;
-  }
-  if (state.player.shield === 0) {
-    state.player.playerDestroyed = true;
-    breakHull(state.player);
-    if (effectsActive()) {
-      spawnParticles(state.player.x, state.player.y, mint, 24, undefined, false, true);
-      state.run.shockwaves.push({ x: state.player.x, y: state.player.y, age: 0, radius: 48, color: mint, explosion: true });
-    }
-    endRound();
-    return false;
-  }
-  state.player.shield--;
-  state.run.combo = state.run.comboTime = 0;
-  state.player.invulnerable = state.player.build.phase;
-  showScores();
-  return true;
-}
-
-function clearDefeatedEnemies() {
-  let index;
-  while ((index = state.run.enemies.findIndex((enemy) => enemy.health <= 0)) !== -1) defeatWithChain(index);
-}
-
-function defeatEnemy(enemy) {
-  breakHull(enemy);
-  enemy.health = 0;
-  if (state.player.build.poisonPools) {
-    if (state.run.poisonPools.length >= 30) state.run.poisonPools.shift();
-    state.run.poisonPools.push({ x: enemy.x, y: enemy.y, life: 3, radius: 48 });
-  }
-  state.run.score++;
-  state.run.combo++;
-  const task = state.run.mission;
-  if (task?.id === 'beacon' && atNode(state.player, task.nodes[0])) task.progress++;
-  state.run.comboTime = 2.6;
-  if (state.run.combo % 5 === 0) state.player.dashCooldown = Math.max(0, state.player.dashCooldown - 0.6);
-  if (state.run.combo >= 10) unlockAchievement('combo10');
-  if (state.player.build.recharge && ++state.player.build.killsSinceCharge === 8) {
-    state.player.shield = Math.min(maxShield, state.player.shield + 1);
-    state.player.build.killsSinceCharge = 0;
-  }
-  if (state.run.gameMode !== 'lab' && state.run.score > state.run.best) {
-    state.run.best = state.run.score;
-    try {
-      localStorage.setItem('sector-09-best', String(state.run.best));
-    } catch {
-      // Keep the record in memory when storage is unavailable.
-    }
-  }
-  const boss = enemy.type === 'boss';
-  const color = enemy.color ?? coral;
-  spawnParticles(enemy.x, enemy.y, color, boss ? 45 : 15, undefined, false, true);
-  spawnParticles(enemy.x, enemy.y, color, boss ? 16 : 5, undefined, true);
-  state.run.shockwaves.push({ x: enemy.x, y: enemy.y, age: 0, radius: enemy.radius * 1.8, color, explosion: true });
-}
-
-function defeatWithChain(index) {
-  const defeated = state.run.enemies.splice(index, 1);
-  playSound('explosion', defeated[0].x);
-  for (let i = 0; i < defeated.length; i++) {
-    const enemy = defeated[i];
-    defeatEnemy(enemy);
-    if (enemy.type === 'boss') {
-      unlockAchievement('boss');
-      stopRadio();
-      drainPool(state.run.enemyShots, enemyShotPool.release);
-      if (effectsActive()) state.run.hitStop = 0.1;
-      const accent = enemy.variant?.trim ?? bossColor;
-      if (effectsActive()) state.run.collapse = { x: enemy.x, y: enemy.y, radius: enemy.radius, color: accent, time: 0 };
-      state.run.shockwaves.push({ x: enemy.x, y: enemy.y, age: 0, radius: enemy.radius * 3.2, color: accent, flash: true });
-      if (effectsActive()) {
-        for (const part of enemy.modules ?? []) {
-          if (!part.hp) continue;
-          const angle = enemy.angle + part.side * moduleBearing;
-          spawnParticles(enemy.x + Math.cos(angle) * enemy.radius * 0.8,
-            enemy.y + Math.sin(angle) * enemy.radius * 0.8, accent, 15, angle, false, true);
-        }
-        const bursts = enemy.variant?.flagship ? 9 : 5;
-        for (let j = 0; j < bursts; j++) {
-          const angle = enemy.angle + j * 2.4;
-          const distance = enemy.radius * (0.6 + j / bursts);
-          state.run.shockwaves.push({ x: enemy.x + Math.cos(angle) * distance,
-            y: enemy.y + Math.sin(angle) * distance, age: -0.045 * (j + 1),
-            radius: enemy.radius + 4 + j * 4, color: accent, explosion: true });
-        }
-      }
-      shakeScreen(9);
-    }
-    if (state.player.build.blastArc) chainLightning(enemy, 128);
-    if (state.player.build.blast === 0) continue;
-
-    state.run.shockwaves.push({ x: enemy.x, y: enemy.y, age: -Math.min(i * 0.04, 0.2),
-      radius: state.player.build.blast, color: enemy.color ?? coral });
-    for (let j = state.run.enemies.length - 1; j >= 0; j--) {
-      const nearby = state.run.enemies[j];
-      if (nearby.type !== 'boss' && Math.hypot(nearby.x - enemy.x, nearby.y - enemy.y) <= state.player.build.blast) {
-        if (nearby.elite && nearby.health > 0) damageEnemy(nearby, 3, nearby.x, nearby.y);
-        if (!nearby.elite || nearby.health <= 0) defeated.push(state.run.enemies.splice(j, 1)[0]);
-      }
-    }
-  }
-  showScores();
-}
-
 function update(dt) {
   state.run.waveTime += dt;
   stepRadio(dt);
@@ -266,13 +99,9 @@ function update(dt) {
 function stepPlayer(dt) {
   state.player.dashCooldown = Math.max(0, state.player.dashCooldown - dt);
   state.player.invulnerable -= dt;
-  const { x: dx, y: dy } = movementDirection();
+  const direction = movementDirection();
   const terrain = getSectorMotion(dt);
-  const step = terrain.speed * state.player.build.speed * state.player.build.waveSpeed / Math.max(1, Math.hypot(dx, dy));
-  const dashStep = Math.min(state.player.dashTime, dt);
-  const dashDistance = dashSpeed * state.player.build.dashRange * dashStep;
-  const moveX = dx * step * (dt - dashStep) + (state.player.dashDirection?.x ?? 0) * dashDistance + terrain.dx;
-  const moveY = dy * step * (dt - dashStep) + (state.player.dashDirection?.y ?? 0) * dashDistance + terrain.dy;
+  const { moveX, moveY, dashStep } = playerMotion(state.player, direction, terrain, dt, dashSpeed);
   const margin = 30;
   const playerStartX = state.player.x;
   const playerStartY = state.player.y;
@@ -650,4 +479,4 @@ function ageEffects(dt) {
   state.run.damageFlash = Math.max(0, state.run.damageFlash - dt);
 }
 
-export { fire, projectileIntersection, coverIntersection, takeHit, clearDefeatedEnemies, defeatWithChain, update, orientToAim, stepObjective, ageEffects };
+export { fire, update, orientToAim, stepObjective, ageEffects };

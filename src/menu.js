@@ -1,14 +1,16 @@
-import { state } from './state.js';
-import { dailyResetTime } from './progression.js';
+import { fullscreenButton, settingsDialog, startButton, modeSelect, playAgainButton, hangarDialog, empButton, dashButton, pauseButton, resumeButton, restartButton, interrupt } from './dom.js';
+import { stopInput } from './core/flight.js';
 import { openGalaxy } from './campaign.js';
 import { openLab, bindLab } from './lab.js';
-import { weapons } from './weapons.js';
+import { playFromMenu, endRound, startRound } from './rounds.js';
+import { showWelcome, updateMenu } from './ui/menu-view.js';
+import { bindSettings } from './ui/settings.js';
+import { resizeArena } from './controls.js';
+import { showHangar, bindHangarView } from './ui/hangar.js';
+import { useEmp, startDash } from './systems/actions.js';
+import { showInterrupt, closeInterrupt, dismissInterrupt } from './ui/pause.js';
+import { state } from './state.js';
 import { enableAudio } from './audio.js';
-import { bindSettings, drawHangarShip, showHangar, bindHangarView, showInterrupt, closeInterrupt, dismissInterrupt } from './ui.js';
-import { drawMenuShip } from './render.js';
-import { arena, pauseButton, startButton, playAgainButton, fullscreenButton, menuWeapon, modeSelect, dailyReset, empButton, settingsDialog, hangarDialog, dashButton, interrupt, resumeButton, restartButton } from './dom.js';
-import { resizeArena, stopInput, useEmp, startDash } from './controls.js';
-import { startRound, runLoadout, endRound, showWelcome, playFromMenu } from './rounds.js';
 
 function syncFullscreenButton() {
   fullscreenButton.hidden = !document.fullscreenEnabled;
@@ -18,15 +20,6 @@ function openSettings() {
   stopInput();
   settingsDialog.showModal();
 }
-function updateMenu() {
-  startButton.textContent = modeSelect.value === 'campaign' ? 'Карта галактики' : modeSelect.value === 'lab' ? 'Настроить комнату' : 'Начать игру';
-  dailyReset.hidden = modeSelect.value !== 'daily';
-  if (!dailyReset.hidden) dailyReset.textContent = `Сброс в ${dailyResetTime()} по местному времени.`;
-  const { ship, weapon } = runLoadout(modeSelect.value);
-  menuWeapon.textContent = weapons[weapon].name;
-  drawMenuShip(weapon, ship);
-  if (hangarDialog.open) drawHangarShip();
-}
 
 function bindMenu() {
   startButton.addEventListener('click', () => modeSelect.value === 'campaign' ? openGalaxy() : modeSelect.value === 'lab' ? openLab() : playFromMenu());
@@ -34,7 +27,7 @@ function bindMenu() {
   playAgainButton.addEventListener('click', playFromMenu);
   document.querySelector('#return-menu').addEventListener('click', showWelcome);
   bindSettings();
-  bindLab();
+  bindLab(playFromMenu);
 
   fullscreenButton.addEventListener('click', async () => {
     try {
@@ -79,4 +72,4 @@ function bindMenu() {
   });
 }
 
-export { bindMenu, syncFullscreenButton, updateMenu };
+export { bindMenu, syncFullscreenButton };

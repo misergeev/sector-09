@@ -1,12 +1,12 @@
+import { sectorThemes } from './content/sectors.js';
+import { glowSprite, drawGlow } from './rendering/sprites.js';
 import { state } from './state.js';
-import { sectorThemes } from './maps.js';
-import { glowSprite, drawGlow } from './effects.js';
 import { width, height, welcome, ctx } from './dom.js';
-import { shockwaveDuration, coral } from './config.js';
-import { deckPath } from './arena-art.js';
+import { deckPath } from './rendering/paths.js';
 import { gameArt } from './art.js';
 import { exhaustColor } from './player-ships.js';
-import { ships } from './progression.js';
+import { ships } from './content/hangar.js';
+import { shockwaveDuration, coral } from './config.js';
 
 let sectorLandmarks;
 function prepareLights() {

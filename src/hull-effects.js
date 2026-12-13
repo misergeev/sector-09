@@ -1,7 +1,8 @@
-import { state } from './state.js';
-import { effectsActive, glowSprite, maxParticles } from './effects.js';
+import { effectsActive, maxParticles } from './systems/feedback.js';
 import { ctx } from './dom.js';
-import { particlePool } from './weapons.js';
+import { glowSprite } from './rendering/sprites.js';
+import { state } from './state.js';
+import { particlePool } from './core/pools.js';
 import { gameArt, shipCells, shipCellSize, shipArtSize } from './art.js';
 import { paintedHull, shipArtwork } from './player-ships.js';
 

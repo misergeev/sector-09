@@ -1,4 +1,3 @@
-import { state } from './state.js';
 import { gameArt } from './art.js';
 
 // Atlas position and visual length in arena pixels. The tip meets the projectile origin.

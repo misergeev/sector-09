@@ -1,8 +1,8 @@
-import { state } from './state.js';
 import { ctx, arenaBounds, height, width, canvas } from './dom.js';
+import { state } from './state.js';
 import { layoutArt, sectorLandmarks, railPath, relayPath } from './sector-architecture.js';
-import { drawGlow } from './effects.js';
-import { sectorThemes } from './maps.js';
+import { drawGlow } from './rendering/sprites.js';
+import { sectorThemes } from './content/sectors.js';
 
 // Draw in deck coordinates before camera shake. All phases follow simulation time.
 function drawDeckMotion(theme, time) {

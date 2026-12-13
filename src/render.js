@@ -1,25 +1,31 @@
 import { state } from './state.js';
-import { ships } from './progression.js';
+import { ships } from './content/hangar.js';
 import { hullDesigns, exhaustColor, enginePorts, drawDriveEffect, paintedHull, shipArtwork } from './player-ships.js';
-import { touchControls, ctx, welcome, hangarDialog, settingsDialog, modeSelect, menuShip, interrupt, portraitView, arenaBounds, canvas, height, stationDeck, overlay, width } from './dom.js';
-import { maxShield, mint, coral, bossColor, bossVulnerability, bossOpening, capturePoint, laserColor, laserWidth, mineFuse, mineRadius, attackColor, shockwaveDuration } from './config.js';
-import { runLoadout } from './rounds.js';
-import { droneTypes } from './registry.js';
-import { effectsActive, drawGlow, drawEngine, glowSprite, exhaustSprite, drawBulletTrails, drawArenaFrame, drawFloor, shakeDuration, drawFirePatches, drawFlightTrail, drawRailAfterglow, drawShotFlashes, drawExplosion, drawParticles, drawDamageTint } from './effects.js';
+import { ctx, welcome, hangarDialog, settingsDialog, modeSelect, menuShip, interrupt, portraitView, arenaBounds, canvas, height, stationDeck, overlay, width, touchControls } from './dom.js';
+import { effectsActive, shakeDuration } from './systems/feedback.js';
+import { drawGlow, glowSprite, exhaustSprite } from './rendering/sprites.js';
+import { drawEngine, drawBulletTrails, drawArenaFrame, drawFirePatches, drawFlightTrail, drawRailAfterglow, drawShotFlashes, drawExplosion, drawParticles, drawDamageTint } from './effects.js';
 import { shipReflection, updateSectorLights, drawSectorLightSpill } from './sector-architecture.js';
 import { drawMountedWeapon } from './ship-weapons.js';
-import { weapons, arenaContact } from './weapons.js';
 import { drawHullFault, enemySpriteSize, drawHullHits, drawWrecks } from './hull-effects.js';
+import { maxShield } from './rules.js';
 import { gameArt, drawShipSprite, shipArtSize, shipCellSize } from './art.js';
-import { labDialog } from './lab.js';
-import { fleets, campaignGoals, flightInfo } from './campaign.js';
+import { labDialog } from './ui/lab-elements.js';
+import { runLoadout } from './core/loadout.js';
+import { mint, coral, capturePoint, laserColor, laserWidth, mineFuse, mineRadius, attackColor, shockwaveDuration } from './config.js';
+import { weapons, arenaContact } from './weapons.js';
+import { fleets, campaignGoals, flightInfo } from './content/flights.js';
 import { barrierShieldDown, barrierHeat, enemyStatuses, moduleBearing, usesLaser, windupDuration, volleyOffsets, attackRay } from './enemies.js';
-import { deckPath, drawStationDeck, drawCover, drawCoverEdges, drawShipShadow } from './arena-art.js';
+import { droneTypes } from './registry.js';
+import { bossAccent, drawAttackLane } from './rendering/indicators.js';
+import { deckPath } from './rendering/paths.js';
 import { drawRadio } from './radio.js';
+import { drawStationDeck, drawCover, drawCoverEdges, drawShipShadow } from './arena-art.js';
+import { drawFloor } from './rendering/background.js';
 import { drawDeckMotion } from './deck-motion.js';
 import { drawMission } from './objectives.js';
-import { drawCollapse, drawArrival } from './cinematics.js';
 import { drawSectorWarnings } from './maps.js';
+import { arrivalDuration, jumpDuration, collapseDuration } from './core/arrival.js';
 
 function drawPlayer() {
   const ship = state.player.ship ?? ships.scout;
@@ -394,10 +400,6 @@ function drawEnemy(enemy) {
   }
 }
 
-function bossAccent(enemy) {
-  return enemy.critical ? '#ff524e' : enemy.variant?.trim ?? bossColor;
-}
-
 function drawBossModules(enemy) {
   const variant = enemy.variant;
   for (const part of enemy.modules) {
@@ -553,47 +555,6 @@ function drawBossTransition(enemy) {
   ctx.restore();
 }
 
-function drawBossShield(enemy) {
-  const { x, y, radius } = enemy;
-  const rotating = enemy.shieldMode === 'rotating';
-  const open = rotating || (enemy.vulnerableTime > 0 && enemy.vulnerableTime <= bossVulnerability);
-  const openAngle = rotating ? enemy.shieldAngle : enemy.angle;
-  const opening = open ? bossOpening : 0;
-  ctx.save();
-  ctx.strokeStyle = bossAccent(enemy);
-  ctx.beginPath();
-  ctx.arc(x, y, radius + 3, openAngle + opening, openAngle + 2 * Math.PI - opening);
-  if (effectsActive()) {
-    ctx.lineWidth = 14;
-    ctx.globalAlpha = 0.18;
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-  }
-  ctx.lineWidth = 5;
-  ctx.stroke();
-  ctx.strokeStyle = '#fff7ed';
-  ctx.lineWidth = 1.5;
-  ctx.setLineDash([9, 7]);
-  ctx.lineDashOffset = effectsActive() ? -(state.run.waveTime * 28 % 16) : 0;
-  ctx.stroke();
-  ctx.lineDashOffset = 0;
-  ctx.setLineDash([]);
-  if (open) {
-    ctx.lineWidth = rotating ? 2 : 4;
-    ctx.strokeStyle = mint;
-    ctx.setLineDash([5, 6]);
-    ctx.beginPath();
-    ctx.arc(x, y, radius + 3, openAngle - opening, openAngle + opening);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
-  if (!rotating && open) {
-    ctx.fillStyle = mint;
-    ctx.fillRect(x - radius, y - radius - 7, radius * 2 * enemy.vulnerableTime / bossVulnerability, 3);
-  }
-  ctx.restore();
-}
-
 function drawAimReticle() {
   if (!state.run.playing || interrupt.open || settingsDialog.open || hangarDialog.open) return;
   const directional = state.input.keyboardAngle !== null || state.input.touchAimAngle !== null;
@@ -729,42 +690,6 @@ function drawWindupWarning(enemy) {
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.arc(enemy.x, enemy.y, enemy.radius + 8, -Math.PI / 2, -Math.PI / 2 + progress * 2 * Math.PI);
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawAttackLane({ x, y, dx, dy }, laser, color, progress) {
-  const length = Math.hypot(dx, dy);
-  if (length <= 1) return;
-  const span = laserWidth / 2;
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(Math.atan2(dy, dx));
-  if (laser) {
-    ctx.fillStyle = color;
-    ctx.globalAlpha = 0.08 + 0.12 * progress;
-    ctx.fillRect(0, -span, length, 2 * span);
-    ctx.beginPath();
-    for (const edge of [-span, span]) {
-      ctx.moveTo(0, edge);
-      ctx.lineTo(length, edge);
-    }
-    ctx.globalAlpha = 0.88;
-    ctx.strokeStyle = '#281a31';
-    ctx.lineWidth = 4;
-    ctx.stroke();
-    ctx.globalAlpha = 0.65 + 0.3 * progress;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 1.7;
-    ctx.stroke();
-  }
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(length, 0);
-  ctx.globalAlpha = 0.62 + 0.36 * progress;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = laser ? 1.5 : 2;
-  ctx.setLineDash(laser ? [8, 8] : [14, 8]);
   ctx.stroke();
   ctx.restore();
 }
@@ -1194,4 +1119,115 @@ function drawTutorial() {
   ctx.restore();
 }
 
-export { prepareGroups, drawPlayer, drawPlayerModel, animateMenuShip, drawMenuShip, drawBossShield, drawAttackLane, draw };
+function drawArrival() {
+  const { time, system, name } = state.run.arrival;
+  const w = canvas.width, h = height;
+  const x = state.player.x - arenaBounds.left, y = state.player.y;
+  const t = Math.max(0, time / arrivalDuration);
+  const jump = Math.min(1, 1 + time / jumpDuration);
+  const fade = (1 - t) ** 3;
+  ctx.save();
+  ctx.fillStyle = '#030817';
+  ctx.globalAlpha = fade;
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalCompositeOperation = 'lighter';
+  drawGlow(x, y, h * 0.84, system.color, fade * 0.32);
+  drawGlow(x, y, h * 0.42, '#567bff', fade * 0.64);
+  const extent = Math.hypot(w, h);
+  for (let i = 0; i < 185; i++) {
+    const a = i * 2.39996;
+    const z = (i * 0.618034 + jump ** 2 * 1.7 + t * 0.45) % 1;
+    const r = 18 + extent * z ** 3;
+    const tail = r * (1 + 0.78 * jump * fade);
+    const dx = Math.cos(a), dy = Math.sin(a);
+    ctx.globalAlpha = fade * z;
+    ctx.strokeStyle = i % 3 ? system.color : '#eefaff';
+    ctx.lineWidth = 0.6 + z * 2;
+    ctx.beginPath();
+    ctx.moveTo(x + dx * r, y + dy * r);
+    ctx.lineTo(x + dx * tail, y + dy * tail);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 0.8 * (1 - t);
+  ctx.strokeStyle = system.color;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(x, y, 35 + (1 - jump) ** 2 * h + 150 * t, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+  if (time >= 0) {
+    ctx.save();
+    ctx.translate(x, y + (h - y + 70) * fade);
+    ctx.scale(1 + fade, 1 + fade);
+    ctx.translate(-state.player.x, -state.player.y);
+    drawPlayer();
+    ctx.restore();
+  }
+  ctx.save();
+  const portrait = portraitView?.matches;
+  if (portrait) {
+    ctx.translate(0, h);
+    ctx.rotate(-Math.PI / 2);
+  }
+  const cx = (portrait ? h : w) / 2;
+  const bottom = portrait ? w : h;
+  ctx.textAlign = 'center';
+  ctx.globalAlpha = Math.min(1, (1 - t) * 2);
+  ctx.shadowColor = '#000';
+  ctx.shadowBlur = 10;
+  ctx.fillStyle = system.color;
+  ctx.font = 'bold 22px system-ui';
+  ctx.fillText((time < 0 ? 'ГИПЕРПРЫЖОК' : 'ПРИБЫТИЕ') + '  /  ' + system.name.toUpperCase(), cx, bottom * 0.22);
+  ctx.fillStyle = '#f2fbff';
+  ctx.font = 'bold 38px system-ui';
+  ctx.fillText(name, cx, bottom * 0.22 + 48, cx * 1.8);
+  ctx.font = '18px system-ui';
+  ctx.fillText('Пропустить · пробел или касание', cx, bottom * 0.88);
+  ctx.restore();
+}
+
+function drawCollapse() {
+  const { x, y, time, color, radius } = state.run.collapse;
+  const t = time / collapseDuration;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.scale(1, 0.12 + t * 0.2);
+  drawGlow(0, 0, radius * (4 + 8 * t), color, 0.8 * (1 - t) ** 2);
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = (1 - t) ** 2;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius * (1 + 9 * Math.sqrt(t)), 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+  // Tumbling armor fragments coast outward as the blast dissipates.
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalAlpha = Math.min(1, (1 - t) * 3);
+  for (let i = 0; i < 16; i++) {
+    const angle = 2.4 * i;
+    const distance = radius * (0.45 + (2 + i % 5) * (1 - (1 - t) ** 2));
+    ctx.save();
+    ctx.translate(Math.cos(angle) * distance, Math.sin(angle) * distance);
+    ctx.rotate(angle + (i % 2 ? -1 : 1) * (i % 4 + 2) * t);
+    const size = radius * (0.06 + (i % 3) * 0.04);
+    ctx.fillStyle = '#283748';
+    ctx.strokeStyle = '#899aac';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-size, 0);
+    ctx.lineTo(-size * 0.3, -size * 0.8);
+    ctx.lineTo(size, 0);
+    ctx.lineTo(size * 0.6, size * 0.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.fillRect(-size * 0.5, -1, size, 1.5);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+export { prepareGroups, drawPlayer, drawPlayerModel, animateMenuShip, drawMenuShip, draw, drawArrival, drawCollapse };

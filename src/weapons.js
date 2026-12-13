@@ -1,36 +1,17 @@
+import { bulletPool } from './core/pools.js';
 import { state } from './state.js';
 import { damageEnemy, applyStatus } from './enemies.js';
-import { fireInterval } from './upgrades.js';
 import { playSound } from './audio.js';
-import { clampArenaX, barrelIntersection, explodeBarrel, hitSectorObject, blastSectorObjects } from './maps.js';
+import { clampArenaX } from './content/sectors.js';
 import { height, arenaBounds } from './dom.js';
+import { coverIntersection } from './systems/cover.js';
+import { barrelIntersection, explodeBarrel, hitSectorObject, blastSectorObjects } from './maps.js';
+import { projectileIntersection } from './systems/collisions.js';
 import { droneTypes } from './registry.js';
-import { coverIntersection, projectileIntersection, clearDefeatedEnemies } from './combat.js';
-import { hitEffect, shotFlash, spawnParticles } from './effects.js';
+import { hitEffect, spawnParticles, effectsActive } from './systems/feedback.js';
+import { clearDefeatedEnemies, chainLightning } from './systems/defeat.js';
 
-function createPool(create, capacity) {
-  const free = [];
-  return {
-    acquire() { return free.pop() ?? create(); },
-    release(value) {
-      if (free.length < capacity) free.push(value);
-    }
-  };
-}
-
-const bulletPool = createPool(() => ({ hitEnemies: new Set(), trail: new Float32Array(24) }), 512);
-const enemyShotPool = createPool(() => ({}), 512);
-const particlePool = createPool(() => ({}), 768);
-
-function releaseBullet(bullet) {
-  bullet.hitEnemies.clear();
-  bulletPool.release(bullet);
-}
-
-function drainPool(list, release) {
-  for (const value of list) release(value);
-  list.length = 0;
-}
+const fireInterval = (b) => Math.max(weapons[b.weapon].minInterval ?? 0, b.cooldown * weapons[b.weapon].cooldown);
 
 function projectileWeapon({ name, color, description, cooldown = 1, speed = 1, range = Infinity,
   damage = 0, extraShots = 0, extraTargets = 0, spread = 0.16, trailStyle = 'bolt',
@@ -280,24 +261,6 @@ function arcImpact(bullet, enemy) {
   chainLightning(enemy, 110);
 }
 
-function chainLightning(enemy, radius) {
-  let target;
-  let shortest = radius;
-  for (const other of state.run.enemies) {
-    if (other === enemy || other.health <= 0 || other.type === 'boss') continue;
-    const dx = other.x - enemy.x;
-    const dy = other.y - enemy.y;
-    const distance = Math.hypot(dx, dy);
-    if (distance >= shortest || coverIntersection(enemy.x, enemy.y, dx, dy) !== Infinity) continue;
-    shortest = distance;
-    target = other;
-  }
-  if (!target) return;
-  damageEnemy(target, 1, target.x, target.y);
-  applyStatus(target, 'stun', 0.25 * (state.player.build.statusDuration ?? 1));
-  state.run.arcs.push({ x: enemy.x, y: enemy.y, endX: target.x, endY: target.y, life: 0.15 });
-}
-
 function ricochet(bullet, contact, dx, dy) {
   if (!bullet.bounces) return false;
   const radius = bullet.radius;
@@ -349,4 +312,12 @@ function updateFirePatches(dt) {
   }
 }
 
-export { enemyShotPool, particlePool, releaseBullet, drainPool, weapons, resetPlayerBeam, arenaContact, bounceAtArena, chainLightning, ricochet, firePatchLifetime, leaveFirePatch, updateFirePatches };
+function shotFlash(x, y, angle, weapon, kind) {
+  if (!effectsActive()) return;
+  if (state.run.shotFlashes.length >= 48) state.run.shotFlashes.shift();
+  const duration = kind === 'muzzle' ? 0.075 : 0.13;
+  state.run.shotFlashes.push({ x, y, angle, color: kind === 'shield' ? '#95eaff' : weapon.color,
+    kind, life: duration, duration, size: weapon === weapons.rail ? 26 : weapon === weapons.shotgun ? 19 : 15 });
+}
+
+export { fireInterval, weapons, resetPlayerBeam, arenaContact, bounceAtArena, ricochet, firePatchLifetime, leaveFirePatch, updateFirePatches, shotFlash };

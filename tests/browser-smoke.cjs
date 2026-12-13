@@ -112,7 +112,7 @@ async function main() {
         draw();
         if (!state.run.playing || state.run.gameMode!=='daily' || !state.run.enemies.length) return false;
         const {startRound} = await import('./src/rounds.js');
-        const {flightInfo} = await import('./src/campaign.js');
+        const {flightInfo} = await import('./src/content/flights.js');
         document.querySelector('#game-mode').value='campaign';
         for(let number=1;number<=30;number++) {
           state.run.sortie=number;

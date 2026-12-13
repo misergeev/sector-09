@@ -1,16 +1,16 @@
-import { state } from './state.js';
-import { applyStatus, damageEnemy } from './enemies.js';
-import { labBar, labDialog, labKey } from './lab.js';
-import { enemyShotPool } from './weapons.js';
-import { orientToAim, clearDefeatedEnemies, fire } from './combat.js';
-import { skipArrival } from './cinematics.js';
-import { playSound, enableAudio } from './audio.js';
-import { showCombatStatus, showInterrupt, dismissInterrupt } from './ui.js';
-import { shakeScreen } from './effects.js';
+import { arena, canvas, arenaBounds, portraitView, height, settingsDialog, hangarDialog, interrupt, choices, welcome } from './dom.js';
 import { resizeStationDeck } from './arena-art.js';
-import { canvas, arena, welcome, hud, pauseButton, empButton, settingsDialog, hangarDialog, touchActions, choices, interrupt, arenaBounds, touchControls, portraitView, height } from './dom.js';
-import { stickRadius, stickDeadZone, dashDuration } from './config.js';
-import { updateMenu } from './menu.js';
+import { state } from './state.js';
+import { orientToAim, fire } from './combat.js';
+import { stickDeadZone, stickRadius } from './config.js';
+import { releaseStick, stopInput, showFlightInterface } from './core/flight.js';
+import { labDialog } from './ui/lab-elements.js';
+import { labKey } from './lab.js';
+import { skipArrival } from './core/arrival.js';
+import { useEmp, startDash } from './systems/actions.js';
+import { dismissInterrupt, showInterrupt } from './ui/pause.js';
+import { updateMenu } from './ui/menu-view.js';
+import { enableAudio } from './audio.js';
 
 const movementKeys = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'
@@ -40,75 +40,6 @@ function aim(event) {
   state.input.pointer.clientY = event.clientY;
   syncPointerPosition();
   orientToAim();
-}
-
-function stopInput() {
-  state.input.keys.clear();
-  state.input.pointer.held = false;
-  state.player.beam.visible = false;
-  if (!state.run.playing) state.player.dashTime = 0;
-  state.input.touchSticks.forEach(releaseStick);
-}
-
-function showFlightInterface() {
-  arena.classList.toggle('in-flight', state.run.playing);
-  labBar.hidden = !state.run.playing || state.run.gameMode !== 'lab';
-  hud.hidden = pauseButton.hidden = !state.run.playing;
-  touchActions.hidden = !state.run.playing || !(touchControls?.matches || state.input.touchSeen);
-  empButton.hidden = (state.run.level <= 5 && state.run.gameMode !== 'lab');
-}
-
-function movementDirection() {
-  const { x, y } = state.input.moveStick.contact ? state.input.moveStick : {
-    x: Number(state.input.keys.has('KeyD') || state.input.keys.has('ArrowRight')) - Number(state.input.keys.has('KeyA') || state.input.keys.has('ArrowLeft')),
-    y: Number(state.input.keys.has('KeyS') || state.input.keys.has('ArrowDown')) - Number(state.input.keys.has('KeyW') || state.input.keys.has('ArrowUp'))
-  };
-  return portraitView?.matches ? { x: y, y: -x } : { x, y };
-}
-
-function useEmp() {
-  if (skipArrival()) return;
-  if (!state.run.playing || interrupt.open || settingsDialog.open || (state.run.level <= 5 && state.run.gameMode !== 'lab') || state.player.empCooldown > 0) return;
-  state.player.empCooldown = state.player.build.empRecharge;
-  const radius = state.player.build.empRadius;
-  shakeScreen(5);
-  state.run.shockwaves.push({ x: state.player.x, y: state.player.y, radius, age: 0, color: '#b5edff', flash: true, essential: true });
-  for (let i = state.run.enemyShots.length - 1; i >= 0; i--) {
-    const shot = state.run.enemyShots[i];
-    if (Math.hypot(shot.x - state.player.x, shot.y - state.player.y) > radius) continue;
-    state.run.enemyShots.splice(i, 1);
-    enemyShotPool.release(shot);
-  }
-  for (const enemy of state.run.enemies) {
-    if (Math.hypot(enemy.x - state.player.x, enemy.y - state.player.y) > radius) continue;
-    applyStatus(enemy, 'stun', state.player.build.empStun);
-    if (state.player.build.empDamage) damageEnemy(enemy, state.player.build.empDamage, enemy.x, enemy.y);
-  }
-  clearDefeatedEnemies();
-  playSound('arc', state.player.x);
-}
-
-function startDash() {
-  if (skipArrival()) return;
-  if (!state.run.playing || interrupt.open || state.player.dashCooldown > 0) return;
-  const { x, y } = movementDirection();
-  const angle = x || y ? Math.atan2(y, x) : state.player.angle;
-  state.player.dashDirection = { x: Math.cos(angle), y: Math.sin(angle) };
-  state.player.dashTargets.clear();
-  state.player.dashTime = dashDuration;
-  state.player.dashCooldown = state.player.build.dashCooldown;
-  state.player.invulnerable = Math.max(state.player.invulnerable, dashDuration + (state.player.ship.hull === 'phantom' ? state.player.stats.ghost : 0));
-  playSound('dash', state.player.x);
-  showCombatStatus();
-}
-
-function releaseStick(stick) {
-  if (!stick.contact) return;
-  const { id } = stick.contact;
-  stick.contact = null;
-  stick.x = stick.y = 0;
-  stick.indicator.hidden = true;
-  if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
 }
 
 function moveStickTo(stick, clientX, clientY) {
@@ -233,4 +164,4 @@ function bindControls() {
 
 }
 
-export { bindControls, movementDirection, resizeArena, showFlightInterface, startDash, stopInput, useEmp };
+export { bindControls, resizeArena };

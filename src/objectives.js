@@ -1,15 +1,16 @@
-import { secretGoals, createSecret, stepSecret, secretStatus, drawSecret } from './secret-missions.js';
-import { state } from './state.js';
+import { secretGoals, createSecret, stepSecret, drawSecret } from './secret-missions.js';
 import { arenaLayouts } from './registry.js';
+import { state } from './state.js';
 import { height, width, ctx } from './dom.js';
-import { endRound } from './rounds.js';
-import { mint } from './config.js';
-import { clearPoint } from './maps.js';
-import { coverIntersection } from './combat.js';
+import { clearPoint } from './content/sectors.js';
+import { coverIntersection } from './systems/cover.js';
 import { findCoverWaypoint, invalidateCoverNavigation, overlaps } from './enemies.js';
-import { shuffled, randomFor } from './progression.js';
+import { shuffled, randomFor } from './core/random.js';
+import { finishRun } from './systems/finish-run.js';
 import { playSound } from './audio.js';
-import { effectsActive, drawGlow } from './effects.js';
+import { mint } from './config.js';
+import { effectsActive } from './systems/feedback.js';
+import { drawGlow } from './rendering/sprites.js';
 
 const sectorConditions = [
   { label: 'Плотный поток', detail: 'Дроны прибывают чаще и большими группами', spawnRate: 0.78, density: 1.25 },
@@ -96,7 +97,7 @@ function routeTarget(task) {
 
 function stepRoute(task, dt) {
   if (task.id === 'rescue' && (task.time -= dt) <= 0) {
-    endRound(false, false, 'Время эвакуации истекло.');
+    finishRun(false, false, 'Время эвакуации истекло.');
     return false;
   }
   const inside = overlaps(state.player, routeTarget(task));
@@ -132,7 +133,7 @@ function stepMission(dt) {
       target.cooldown = 0.65;
       playSound('hit', target.x);
     }
-    if (target.health <= 0) endRound(false, false, 'Ретранслятор уничтожен.');
+    if (target.health <= 0) finishRun(false, false, 'Ретранслятор уничтожен.');
     return target.health > 0 && state.run.mission.time <= 0;
   }
   for (const crystal of state.run.mission.crystals) {
@@ -142,21 +143,8 @@ function stepMission(dt) {
     playSound('cryo', crystal.x);
   }
   if (state.run.mission.collected === state.run.mission.crystals.length && overlaps(state.player, state.run.mission.exit)) return true;
-  if (state.run.mission.time <= 0) endRound(false, false, 'Шлюз закрылся.');
+  if (state.run.mission.time <= 0) finishRun(false, false, 'Шлюз закрылся.');
   return false;
-}
-
-function missionProgress() {
-  if (state.run.mission.secret) return secretStatus(state.run.mission);
-  if (state.run.mission.route) {
-    const extra = state.run.mission.id === 'rescue' ? ' · ' + Math.ceil(state.run.mission.time) + ' с'
-      : state.run.mission.returning ? ' · На базу' : '';
-    return state.run.mission.cleared + '/' + state.run.mission.route.length + extra;
-  }
-  const seconds = Math.ceil(state.run.mission.time);
-  if (state.run.mission.id === 'defend') return `${state.run.mission.target.health}/9 · ${seconds} с`;
-  if (state.run.mission.id === 'generators') return `${state.run.mission.cleared}/${state.run.mission.generators.length} · по порядку`;
-  return `${state.run.mission.collected}/${state.run.mission.crystals.length} · ${seconds} с`;
 }
 
 function drawMission() {
@@ -251,4 +239,4 @@ function drawMission() {
   ctx.restore();
 }
 
-export { missionTypes, conditionFor, missionFor, prepareMission, stepMission, missionProgress, drawMission };
+export { missionTypes, conditionFor, missionFor, prepareMission, stepMission, drawMission };
