@@ -12,7 +12,7 @@ const browser = process.env.SECTOR_BROWSER_EXECUTABLE ?? [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-  '/usr/bin/chromium', '/usr/bin/google-chrome'
+  '/usr/bin/google-chrome', '/usr/bin/chromium'
 ].find(existsSync);
 assert(browser, 'Укажите путь к Chromium в SECTOR_BROWSER_EXECUTABLE');
 
@@ -32,7 +32,7 @@ const errors = [];
 child.stderr.setEncoding('utf8').on('data', (data) => { output = (output + data).slice(-2000); });
 async function connect() {
   const portFile = path.join(profile, 'DevToolsActivePort');
-  for (let i = 0; i < 80 && !existsSync(portFile); i++) {
+  for (let i = 0; i < 300 && child.exitCode === null && !existsSync(portFile); i++) {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   assert(existsSync(portFile), output || 'Chromium не запустил локальный интерфейс для теста');
@@ -46,13 +46,13 @@ async function connect() {
   await once(socket, 'open');
 }
 
-function command(method, params = {}, sessionId) {
+function command(method, params = {}, sessionId, timeoutMs = 7500) {
   const request = ++id;
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
       pending.delete(request);
       reject(new Error(`Тайм-аут ${method}\n${output}`));
-    }, 7500);
+    }, timeoutMs);
     pending.set(request, (message) => {
       clearTimeout(timeout);
       pending.delete(request);
@@ -85,17 +85,31 @@ async function main() {
   const { targetId } = await command('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await command('Target.attachToTarget', { targetId, flatten: true });
   await command('Runtime.enable', {}, sessionId);
-  const evaluate = async (expression, userGesture = false) => {
-    const result = await command('Runtime.evaluate', { expression, userGesture, awaitPromise: true, returnByValue: true }, sessionId);
+  const evaluate = async (expression, userGesture = false, timeoutMs) => {
+    const result = await command('Runtime.evaluate', { expression, userGesture, awaitPromise: true, returnByValue: true }, sessionId, timeoutMs);
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
     return result.result.value;
   };
+  const waitFor = async (condition, label) => {
+    const deadline = Date.now() + 15000;
+    do {
+      try {
+        if (await evaluate(condition)) return;
+      } catch (error) {
+        if (!/Execution context was destroyed|Cannot find context/.test(error.message)) throw error;
+      }
+      await new Promise(resolve => setTimeout(resolve, 50));
+    } while (Date.now() < deadline);
+    throw new Error(`Тайм-аут ожидания: ${label}`);
+  };
+  const navigate = async (url) => {
+    const { errorText } = await command('Page.navigate', { url }, sessionId);
+    if (errorText) throw new Error(`${url}: ${errorText}`);
+    await waitFor(`location.href === ${JSON.stringify(url)} && document.readyState === 'complete'
+      && !!document.querySelector('#start')`, url);
+  };
   for (const url of [pathToFileURL(path.resolve(__dirname,'../index.html')).href,root+'index.html']) {
-    await command('Page.navigate',{url},sessionId);
-    for(let i=0;i<80;i++) {
-      await new Promise(resolve=>setTimeout(resolve,50));
-      if(await evaluate("document.readyState==='complete' && !!document.querySelector('#start')")) break;
-    }
+    await navigate(url);
     assert(await evaluate(`(async()=>{
       if(location.protocol==='http:') {
         const {state}=await import('./src/state.js');
@@ -131,15 +145,9 @@ async function main() {
       return document.querySelector('.arena').classList.contains('in-flight');
     })()`), url);
   }
-  await command('Page.navigate',{url:root+'scenario.html'},sessionId);
-  for (let i = 0; i < 20; i++) {
-    if (await evaluate("typeof droneTypes === 'object' && typeof frame === 'function'")) break;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  for (let i = 0; i < 20; i++) {
-    if (await evaluate('Object.values(gameArt).every(Boolean)')) break;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
+  await navigate(root+'scenario.html');
+  await waitFor("typeof droneTypes === 'object' && typeof frame === 'function'", 'scenario.js');
+  await waitFor('Object.values(gameArt).every(Boolean)', 'загрузка графики');
   assert(await evaluate('gameArt.space?.naturalWidth > 1000 && gameArt.deck?.naturalWidth > 1000'
     + ' && gameArt.ships?.width === 448 && gameArt.ships?.height === 336 && gameArt.showcase?.naturalWidth === 303'
     + ' && gameArt.fleet?.naturalWidth === 1263 && Object.values(ships).every(s => shipArtwork(s).sprite.width === shipCellSize) && gameArt.mounts?.naturalWidth === 768 && gameArt.mounts?.naturalHeight === 480'),
@@ -461,8 +469,7 @@ async function main() {
   const key = (type, key, code) => command('Input.dispatchKeyEvent', { type, key, code }, sessionId);
   await key('keyDown', 'j', 'KeyJ');
   await key('keyDown', 'k', 'KeyK');
-  await evaluate('new Promise((resolve) => setTimeout(resolve, 100))');
-  assert(await evaluate('keyboardAngle !== null && bullets.length > 0'));
+  await waitFor('keyboardAngle !== null && bullets.length > 0', 'стрельба с клавиатуры');
   await key('keyUp', 'j', 'KeyJ');
   await key('keyUp', 'k', 'KeyK');
   await key('keyDown', 'Escape', 'Escape');
@@ -820,7 +827,7 @@ async function main() {
       }
       requestAnimationFrame(sample);
     })
-  `);
+  `, false, 45000);
   const effectsOff = await profileFrame(false);
   const effectsOn = await profileFrame(true);
   await command('Emulation.setCPUThrottlingRate', { rate: 4 }, sessionId);
@@ -892,6 +899,11 @@ async function main() {
 
 main().catch((error) => {
   console.error(error);
+  if (errors.length) console.error(errors);
+  if (process.env.GITHUB_ACTIONS) {
+    const detail = [error.stack, errors[0]?.exception?.description].filter(Boolean).join('\n');
+    console.error('::error::' + detail.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A'));
+  }
   process.exitCode = 1;
 }).finally(async () => {
   host.close();
